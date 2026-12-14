@@ -1,9 +1,6 @@
-import * as typedefs from './typedefs.mjs'
-
 /**
  * Default options.
- *
- * @type {typedefs.Options}
+ * @type {import('./typedefs.mjs').Options}
  */
 export const defaults = {
   rootDir: '',

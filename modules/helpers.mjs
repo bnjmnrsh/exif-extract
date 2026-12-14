@@ -1,118 +1,157 @@
-import * as typedefs from './typedefs.mjs'
-import { defaults } from './default-options.mjs'
 import fs from 'fs'
 import path from 'path'
+import { defaults } from './default-options.mjs'
 
 /**
- * Helper to check if a value is an object.
- *
- * @param {*} value - The value to check.
- * @returns {Boolean} True if the value is an object, false otherwise.
+ * Helper to check if a value is a plain object.
+ * @param {unknown} value - The value to check.
+ * @returns {boolean} True if the value is an object, false otherwise.
  */
 function isObject(value) {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 /**
- * Checks if a file or directory path is valid and writable.
- *
- * @param {String} filePath - The path to check for write-ability.
- * @param {typedefs.Options} opts - An options object containing the following properties:
- *   - rootDir: The absolute path to the project directory.
- *   - srcDir: Relative path of directory to traverse.
- *   - outputPath: A relative or absolute path to write JSON output, with filename.
- *   - tagOptions: An array of EXIF tags to extract.
- *   - validExtensions: An array of valid media extensions.
- *
- * @return {Boolean} Returns true if the path is writable, false otherwise.
- *
- * @throws {Error} Throws an error if the path is not a valid path or does not have write permissions.
+ * Checks if a file or directory path is valid and has the required permissions.
+ * @param {string} targetPath - The path to check.
+ * @param {string} keyName - The option key name for error reporting.
+ * @param {number} [mode] - The fs access mode to check.
+ * @returns {boolean} Returns true if the path has the required permissions.
+ * @throws {Error} Throws an error if the path is not valid or lacks permissions.
  */
-function checkPathPermisions(filePath, opts) {
+function checkPathPermissions(targetPath, keyName, mode = fs.constants.W_OK) {
+  if (!targetPath || typeof targetPath !== 'string') {
+    throw new Error(
+      `${keyName} must be a non-empty string. Received: ${typeof targetPath}`
+    )
+  }
+
   try {
-    // Get the key name as a string
-    const keyName = Object.entries(opts).find(([, v]) => v === filePath)?.[0]
-
-    if (!filePath || typeof filePath !== 'string') {
-      throw new Error(
-        `${keyName} must be a string. Received: ${typeof keyName}`
-      )
-    }
-
-    // Check if the path is valid
-    fs.access(path.dirname(filePath), fs.constants.W_OK, (err) => {
-      if (err) {
-        console.error(`${path.dirname(filePath)} is not writable`)
-        throw new Error(
-          `${keyName} is not a valid path or you don't have the correct permissions? Received: ${JSON.stringify(
-            filePath
-          )}`
-        )
-      } else {
-        return true
-      }
-    })
+    fs.accessSync(targetPath, mode)
+    return true
   } catch (error) {
-    throw new Error(error)
+    throw new Error(
+      `${keyName} is not a valid path or you don't have the required permissions. Received: ${JSON.stringify(
+        targetPath
+      )}`,
+      { cause: error }
+    )
   }
 }
 
 /**
- *  Validate options. Throws if the options object is not formed correctly, or returns the validated options object.
- *
- * @param {typedefs.Options} opts - An options object containing the following properties:
+ * Resolves the full JSON output file path from rootDir, outputPath, and fileName.
+ * If outputPath is an existing directory or ends with a path separator, fileName is appended.
+ * @param {string} rootDir - The absolute path to the project directory.
+ * @param {string} outputPath - Relative or absolute output file or directory path.
+ * @param {string} [fileName] - Default filename used when outputPath is a directory.
+ * @returns {string} The resolved output file path.
+ */
+function resolveOutputFilePath(
+  rootDir,
+  outputPath,
+  fileName = 'metadata.json'
+) {
+  const resolved = path.resolve(rootDir, outputPath)
+  const endsWithSep = outputPath.endsWith('/') || outputPath.endsWith(path.sep)
+
+  if (endsWithSep) {
+    return path.join(resolved, fileName)
+  }
+
+  try {
+    if (fs.statSync(resolved).isDirectory()) {
+      return path.join(resolved, fileName)
+    }
+  } catch {
+    // Path does not exist yet; treat as file path
+  }
+
+  return resolved
+}
+
+/**
+ * Validate options. Throws if the options object is not formed correctly, or returns the validated options object.
+ * @param {import('./typedefs.mjs').Options} opts - An options object containing the following properties:
  *   - rootDir: The absolute path to the project directory.
- *   - srcDir: Relative path of directory to traverse.
- *   - outputPath: A relative or absolute path to write JSON output, with filename.
+ *   - srcDir: Relative (to rootDir) or absolute path of directory to traverse.
+ *   - outputPath: A relative or absolute path to write JSON output, with filename (or directory).
+ *   - fileName: Optional filename when outputPath is a directory.
  *   - tagOptions: An array of EXIF tags to extract.
  *   - validExtensions: An array of valid media extensions.
- *
- * @returns {typedefs.Options} opts
- *
+ * @param {{ requireOutputPath?: boolean }} [config] - Validation configuration.
+ * @returns {import('./typedefs.mjs').Options} The validated options object.
  * @throws {Error} Throws an error if the options object is missing or not an object.
- * @throws {Error} Throws an error if the rootDir, srcDir, or outputPath property is missing or invalid.
+ * @throws {Error} Throws an error if required path properties are missing or invalid.
  * @throws {Error} Throws an error if the tagOptions property is present but not an array.
  * @throws {Error} Throws an error if the validExtensions property is present but not an array.
  */
-function validateOptions(opts) {
-  if (!opts || typeof opts !== 'object') {
+function validateOptions(opts, { requireOutputPath = false } = {}) {
+  if (!isObject(opts)) {
     throw new Error(
-      'You must pass an options object minimally containing: "rootDir", "srcDir", and "outputPath" properties. Instead Received:',
-      opts
-    )
-  }
-  // validate required properties are present
-  if (!opts.rootDir || !opts.srcDir || !opts.outputPath) {
-    throw new Error(
-      'You must pass an options object minimally containing: "rootDir", "srcDir", and "outputPath" properties.'
+      `You must pass an options object minimally containing "rootDir" and "srcDir" properties. Received: ${typeof opts}`
     )
   }
 
-  // Validate rootDir is a valid path
-  checkPathPermisions(opts.rootDir, opts)
-
-  // Validate srcDir is a valid path
-  checkPathPermisions(opts.srcDir, opts)
-
-  // outputPath may be a relative path so check last as it needs a valid opts.rootDir to compute.
-  if (path.isAbsolute(opts.outputPath)) {
-    console.log('outputPath is absolute:', opts.outputPath)
-    checkPathPermisions(opts.outputPath, opts)
-  } else {
-    const resolvedpath = path.resolve(opts.rootDir, opts.outputPath)
-    checkPathPermisions(resolvedpath, opts)
-  }
-  // validate optional properties
-  if (opts.tagOptions && !Array.isArray(opts.tagOptions)) {
+  if (!opts.rootDir || !opts.srcDir) {
     throw new Error(
-      'tagOptions must be an array of Tag names, or Tag Options objects. Received:',
-      JSON.stringify(opts.tagOptions)
+      'You must pass an options object minimally containing "rootDir" and "srcDir" properties.'
     )
   }
-  if (opts.validExtensions && !Array.isArray(opts.validExtensions)) {
+
+  if (requireOutputPath && !opts.outputPath) {
     throw new Error(
-      'validExtensions must be an array. Received:',
-      JSON.stringify(opts.validExtensions)
+      'You must pass an options object containing "rootDir", "srcDir", and "outputPath" properties.'
+    )
+  }
+
+  // Validate rootDir is a readable path
+  checkPathPermissions(opts.rootDir, 'rootDir', fs.constants.R_OK)
+
+  // Validate srcDir (relative to rootDir or absolute) is a readable path
+  if (typeof opts.srcDir !== 'string') {
+    throw new Error(
+      `srcDir must be a non-empty string. Received: ${typeof opts.srcDir}`
+    )
+  }
+  const resolvedSrcDir = path.resolve(opts.rootDir, opts.srcDir)
+  checkPathPermissions(resolvedSrcDir, 'srcDir', fs.constants.R_OK)
+
+  // Validate outputPath parent directory is writable when outputPath is provided
+  if (opts.outputPath) {
+    if (typeof opts.outputPath !== 'string') {
+      throw new Error(
+        `outputPath must be a non-empty string. Received: ${typeof opts.outputPath}`
+      )
+    }
+    const resolvedOutputFile = resolveOutputFilePath(
+      opts.rootDir,
+      opts.outputPath,
+      opts.fileName || defaults.fileName
+    )
+    checkPathPermissions(
+      path.dirname(resolvedOutputFile),
+      'outputPath',
+      fs.constants.W_OK
+    )
+  }
+
+  // Validate optional properties
+  if (opts.tagOptions !== undefined && !Array.isArray(opts.tagOptions)) {
+    throw new Error(
+      `tagOptions must be an array of tag names or tag option objects. Received: ${JSON.stringify(
+        opts.tagOptions
+      )}`
+    )
+  }
+  if (
+    opts.validExtensions !== undefined &&
+    !Array.isArray(opts.validExtensions)
+  ) {
+    throw new Error(
+      `validExtensions must be an array. Received: ${JSON.stringify(
+        opts.validExtensions
+      )}`
     )
   }
 
@@ -121,23 +160,18 @@ function validateOptions(opts) {
 
 /**
  * Merge properties from the right-hand object into the left-hand object, but only if those properties already exist in the left-hand object.
- *
- * @param {Object} obj1 - Original or default object.
- * @param {Object} obj2 - A provided object.
- *
- *   - rootDir: The absolute path to the project directory.
- *   - srcDir: Relative path of directory to traverse.
- *   - outputPath: A relative or absolute path to write JSON output, with filename.
- *   - tagOptions: An array of EXIF tags to extract.
- *   - validExtensions: An array of valid media extensions.
- *
- * @returns {Object} A merged object.
+ * @param {Record<string, unknown>} obj1 - Original or default object.
+ * @param {Record<string, unknown>} obj2 - A provided object.
+ * @returns {Record<string, unknown>} A merged object.
  */
 function conditionalRightHandMerge(obj1, obj2) {
   const merged = { ...obj1 }
+  if (!isObject(obj2)) {
+    return merged
+  }
   for (const key in obj1) {
-    // only assign values for keys that exist in original object.
-    if (obj2.hasOwnProperty(key)) {
+    // Only assign values for keys that exist in original object.
+    if (Object.hasOwn(obj2, key)) {
       merged[key] = obj2[key]
     }
   }
@@ -145,29 +179,33 @@ function conditionalRightHandMerge(obj1, obj2) {
 }
 
 /**
- * Merge project defaults with user provided options.
- *
- * @param {typedefs.Options}
- * @returns {typedefs.Options} A merged options object.
+ * Merge project defaults with user-provided options.
+ * @param {import('./typedefs.mjs').Options} options - User-provided options.
+ * @param {{ requireOutputPath?: boolean }} [config] - Validation configuration.
+ * @returns {import('./typedefs.mjs').Options} A merged options object.
  */
-function mergeOptions(options) {
-  const merged = conditionalRightHandMerge(defaults, options)
+function mergeOptions(options, config = {}) {
+  if (!isObject(options)) {
+    throw new Error(`opts must be an object. Received: ${typeof options}`)
+  }
+  const merged = /** @type {import('./typedefs.mjs').Options} */ (
+    conditionalRightHandMerge(defaults, options)
+  )
 
   // Throws if the provided options are not valid.
-  validateOptions(merged)
+  validateOptions(merged, config)
   return merged
 }
 
 /**
- * Function to recursively traverse directories and return an array of all files that match any of the provided extensions.
- *
- * @param {String} dir - Absolute path of directory to traverse.
- * @param @param {Array.<String>} extensions - An array of valid extensions
- * @param @param {Array.<String>} filesList - An optional array of files
- *
- * @returns {Promise<Array.<Object>>} - The array of files
+ * Recursively traverse directories and return an array of all files that match any of the provided extensions.
+ * @param {string} dir - Absolute path of directory to traverse.
+ * @param {Array<string>} extensions - An array of valid extensions.
+ * @param {Array<string>} [filesList] - An optional accumulator array of files.
+ * @returns {Promise<Array<string>>} The array of matching file paths.
  */
 async function getFiles(dir, extensions, filesList = []) {
+  const normalizedExtensions = extensions.map((ext) => ext.toLowerCase())
   try {
     const files = await fs.promises.readdir(dir)
     for (const file of files) {
@@ -179,47 +217,46 @@ async function getFiles(dir, extensions, filesList = []) {
       const stat = await fs.promises.stat(filePath)
 
       if (stat.isDirectory()) {
-        await getFiles(filePath, extensions, filesList)
+        await getFiles(filePath, normalizedExtensions, filesList)
       } else {
         const fileExtension = path.extname(filePath).toLowerCase()
-        if (extensions.includes(fileExtension)) {
+        if (normalizedExtensions.includes(fileExtension)) {
           filesList.push(filePath)
         }
       }
     }
     return filesList
   } catch (error) {
-    console.error(error) // Log the error
-    throw new Error(`Error reading directory: ${dir}`, error)
+    console.error(error)
+    throw new Error(`Error reading directory: ${dir}`, { cause: error })
   }
 }
 
 /**
  * Writes a tag and its value to a file.
- *
- * @param {String} absFilePath - The absolute path of the file.
- * @param {String} tag - The tag to write.
- * @param {String} val - The value of the tag.
- *
- * @return {Promise<void>} A promise that resolves when the tag is successfully written to the file, or rejects with an error if there was a problem.
+ * @param {string} absFilePath - The absolute path of the file.
+ * @param {string} tag - The tag to write.
+ * @param {unknown} val - The value of the tag.
+ * @param {import('exiftool-vendored').ExifTool} exifTool - The ExifTool instance to use.
+ * @returns {Promise<void>} A promise that resolves when the tag is successfully written to the file, or rejects with an error if there was a problem.
  */
-async function writeTagToFile(absFilePath, tag, val) {
+async function writeTagToFile(absFilePath, tag, val, exifTool) {
   try {
     await fs.promises.access(absFilePath, fs.constants.W_OK)
   } catch (error) {
     if (error.code === 'ENOENT') {
-      throw new Error(`File does not exist: ${absFilePath}`)
+      throw new Error(`File does not exist: ${absFilePath}`, { cause: error })
     } else if (error.code === 'EACCES') {
-      throw new Error(`File is not writable: ${absFilePath}`, error)
+      throw new Error(`File is not writable: ${absFilePath}`, { cause: error })
     } else {
       throw error
     }
   }
   try {
     console.log(
-      `-- exiftool writing: ${tag} : ${val} \n   to file: ${absFilePath}` // fires
+      `-- exiftool writing: ${tag} : ${val} \n   to file: ${absFilePath}`
     )
-    const result = await exiftool.write(absFilePath, { [tag]: val })
+    const result = await exifTool.write(absFilePath, { [tag]: val })
     console.warn(`-- exiftool reports: ${JSON.stringify(result)}`)
   } catch (error) {
     console.error('-- exiftool write error:', error)
@@ -229,21 +266,18 @@ async function writeTagToFile(absFilePath, tag, val) {
 
 /**
  * Writes a file to disk.
- * Warning will overwrite any existing file of the same name.
- *
+ * Warning: overwrites any existing file of the same name unless fileAppend is true.
  * @param {string} fileName - The name of the file.
- * @param {string} filePath - The path to the file to write.
+ * @param {string} filePath - Reference path whose parent directory is used for writing.
  * @param {string} writeValue - The value to write to the file.
- * @param {boolean} [fileAppend=false] - A boolean indicating whether to append the writeValue to the file.
- * @param {string} [fileNamePrepend=null] - An optional string to prepend to the file name.
- *
+ * @param {boolean} [fileAppend] - A boolean indicating whether to append the writeValue to the file.
+ * @param {string|null} [fileNamePrepend] - An optional string to prepend to the file name.
  * @returns {Promise<void>} A promise that resolves when the file is written.
- *
  * @throws {TypeError} If writeValue is not a string.
- * @throws {TypeError} If the filePath is not a string.
- * @throws {TypeError} If the fileName is not a string.
- * @throws {TypeError} If the filePath is not writable.
- * @throws {TypeError} If fileNamePrepend is not a string.
+ * @throws {TypeError} If filePath is not a string.
+ * @throws {TypeError} If fileName is not a string.
+ * @throws {TypeError} If fileAppend is not a boolean.
+ * @throws {TypeError} If fileNamePrepend is not a string or null.
  */
 async function writeToFile(
   fileName,
@@ -271,13 +305,16 @@ async function writeToFile(
   const newFileName = fileNamePrepend
     ? `${fileNamePrepend}${fileName}`
     : fileName
-  const newFilePath = path.join(path.dirname(filePath), newFileName)
+  const targetDir = path.dirname(filePath)
+  const newFilePath = path.join(targetDir, newFileName)
 
   try {
-    await fs.promises.access(filePath, fs.constants.W_OK)
+    await fs.promises.access(targetDir, fs.constants.W_OK)
   } catch (error) {
     if (error.code === 'EACCES') {
-      throw new Error(`File is not writable: ${filePath}`, error)
+      throw new Error(`Directory is not writable: ${targetDir}`, {
+        cause: error
+      })
     }
     throw error
   }
@@ -290,40 +327,26 @@ async function writeToFile(
 }
 
 /**
- * An array of missing tags per media file.
- *
- * @type {Object.<string, { key: string, val: string }>} - An array of missing tags per media file.
+ * Records a missing tag and its fallback value.
+ * @param {import('./typedefs.mjs').MissingTags} missingTags - The current run's missing tags, this is added to.
+ * @param {string} sourceFile - The media file's path, relative to rootDir.
+ * @param {string} tag - The missing EXIF tag.
+ * @param {unknown} val - The default value for the missing EXIF tag.
+ * @returns {void}
  */
-const missingTags = {}
-
-/**
- * Extracts the file name from the absolute file path, constructs an error object with the file name as key, and pushes it to the tagErrors array.
- *
- * @param {String} absFilePath - The absolute file path.
- * @param {String} tag - The missing exif tag.
- * @param {String} val - The default value for the missing exif tag.
- *
- * @return {Void} This function does not return a value.
- */
-function logMissingTag(absFilePath, tag, val) {
-  // extract the file name from absFilePath
-  const fileName = path.basename(absFilePath)
-
-  if (!missingTags[fileName]) {
-    missingTags[fileName] = {}
-  }
-  // push to the missingTags array
-  missingTags[fileName][tag] = val
+function logMissingTag(missingTags, sourceFile, tag, val) {
+  missingTags[sourceFile] ??= {}
+  missingTags[sourceFile][tag] = val
 }
 
 export {
-  isObject,
-  mergeOptions,
   conditionalRightHandMerge,
+  getFiles,
+  isObject,
+  logMissingTag,
+  mergeOptions,
+  resolveOutputFilePath,
   validateOptions,
   writeTagToFile,
-  logMissingTag,
-  writeToFile,
-  getFiles,
-  missingTags
+  writeToFile
 }

@@ -1,10 +1,10 @@
 # EXIF EXTRACT
 
-__THIS PROJECT IS IN BETA:__ *Expect changes in API, incomplete documentaion and bugs. PR's and reports welcome.*  
+**THIS PROJECT IS IN BETA:** _Expect changes in API, incomplete documentation, and bugs. PRs and reports welcome._
 
-`exif-extract` is a thin wrapper for [`exiftool-vendored`](https://photostructure.github.io/exiftool-vendored.js/index.html), which in turn, is a JavaScript implementation of the excellent CLI application [`exiftool`](https://exiftool.org).
+`exif-extract` is a thin wrapper for [`exiftool-vendored`](https://photostructure.github.io/exiftool-vendored.js/index.html), which in turn is a Node.js wrapper for the excellent CLI application [`exiftool`](https://exiftool.org).
 
-`exif-extract` is designed to iterate over the content of a directory tree searching for targeted media types and returns a filtered set of EXIF metadata either as a JavaScript object or written to the filesystem as JSON. `exif-extract` provides a simple API and basic configuration options, including the ability to return default values for empty/missing EXIF tags, and optionally write these values back to the media file if desired.
+`exif-extract` is designed to iterate over the content of a directory tree searching for targeted media types and returns a filtered set of EXIF metadata either as a JavaScript object or written to the filesystem as JSON. `exif-extract` provides a simple API and basic configuration options, including the ability to return default values for empty/missing EXIF tags.
 
 `exif-extract` was created to generate JSON endpoints for [Astro Data Collections](https://docs.astro.build/en/guides/content-collections/) from a directory of media files annotated using Adobe Bridge. While the documentation and examples here are primarily concerned with key-field mappings between Adobe Bridge's 'IPTC CORE' metadata fields and `exiftool` tags, `exif-extract` is agnostic of both Astro and Adobe Bridge and is compatible with any EXIF key supported by `exiftool-vendored`.
 
@@ -38,10 +38,10 @@ __THIS PROJECT IS IN BETA:__ *Expect changes in API, incomplete documentaion and
 ## INSTALLATION
 
 ```bash
-    npm i -D bnjmnrsh/exif-extract#v0.0.1
+    npm i -D bnjmnrsh/exif-extract#v0.1.0
 ```
 
-We recommend pegging your install to a tag, as this will ensure any changes will not affect your output.
+We recommend pegging your install to a tag, as this will ensure any changes will not affect your output. Requires Node.js `>=22` (per `exiftool-vendored`).
 
 ## METHODS
 
@@ -51,27 +51,27 @@ We recommend pegging your install to a tag, as this will ensure any changes will
 import { extractMetadata, extractMetadataToJsonFile } from 'exif-extract'
 ```
 
-Both methods accept the same base settings object, with `extractMetadataToJsonFile` additionally requiring `opt.outputPath` and `opt.outputFilename` properties.
+Both methods accept the same base settings object, with `extractMetadataToJsonFile` additionally requiring `opt.outputPath` (and optionally accepting `opt.fileName` when `opt.outputPath` is a directory).
 
 ## OPTIONS
 
 `exif-extract` accepts an object of options.
 
-| Option key                                            | Notes                                                                                                                                                 |
-| ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `opt.__dirname<String>`                               | The full path to the root of your project. It is used to extrapolate relative paths between the source media files and the output JSON file (if any). |
-| `opt.srcDir<String>`                                  | A relative path from `__dirname` to the source media files' directory. (i.e. `../src/media-archive`)                                                  |
-| `opt.validExtensions<Array.<String>>`                 | An array of file extensions to include. (Defaults to ['.jpg', '.jpeg']). Maybe [any supported file type](https://exiftool.org/#supported).            |
-| `opt.exifTags<Array.<String\|Object>>`                | An array of EXIF tags to extract from the media files. If an empty array is provided (default), all available metadata will be extracted.             |
-| `opt.outputPath<String>` ( `extractMetadata()` only ) | Relative Path. A path to the output directory relative to your calling script. (i.e. `../src/content/media-archive`)                                  |
-| `opt.fileName<String>` ( `extractMetadata()` only )   | The name of the output JSON file. (e.g. `media-archive.json`)                                                                                         |
+| Option key                                                      | Notes                                                                                                                                                                   |
+| --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `opt.rootDir<String>`                                           | The full path to the root of your project. It is used to resolve relative paths and compute relative `SourceFile`/`Directory` paths in the output.                      |
+| `opt.srcDir<String>`                                            | A relative path from `rootDir` (or an absolute path) to the source media files' directory (e.g. `../src/media-archive`).                                                |
+| `opt.validExtensions<Array.<String>>`                           | An array of file extensions to include (defaults to `['.jpg', '.jpeg']`). May be [any supported file type](https://exiftool.org/#supported).                            |
+| `opt.tagOptions<Array.<String\|Object>>`                        | An array of EXIF tags to extract from the media files. If an empty array is provided (default), all available metadata will be extracted.                               |
+| `opt.outputPath<String>` ( `extractMetadataToJsonFile()` only ) | Relative (to `rootDir`) or absolute path to the output JSON file (e.g. `../src/content/media-archive.json`) or output directory (e.g. `../src/content/media-archive/`). |
+| `opt.fileName<String>` ( `extractMetadataToJsonFile()` only )   | Optional output JSON filename used when `outputPath` is a directory (defaults to `'metadata.json'`).                                                                    |
 
 ### FALLBACK VALUES
 
 `exif-extract` strips empty EXIF tags from the output; however, if desired, you may pass an object with a fallback value for specific tags which will be passed through to the output.
 
 ```javascript
-const exifTags = [
+const tagOptions = [
   { Credit: 'Eddie Adams' }
   // { Credit: { val: 'Eddie Adams' } } // equivalent syntax
 ]
@@ -81,21 +81,23 @@ const exifTags = [
 
 Writing back values to media files is particularly useful for tags whose value can be safely assumed and _must also_ exist on the media file (e.g., copyright information). These default values will not overwrite any existing value found in the tag unless it is an empty string.
 
+> **NOTE:** Direct write-back to media files is currently disabled in `modules/logic.mjs` while flattened-tag overwrite asymmetry is being resolved. For now, `extractMetadataToJsonFile()` lists any missing tags set to `write: true` in a `<timestamp>-missing-tags-<dir>.json` file next to its output, and your media files aren't changed.
+
 ```javascript
-const exifTags = [
+const tagOptions = [
   {
     CopyrightNotice: {
       val: '© Some rights reserved.',
-      write: true // Write back to the media file
+      write: true // Log if it's missing from the media file
     }
   },
   {
-    Subject: { val: null, write: true } // passing null will unset a tag on the media file.
+    Subject: { val: null, write: true } // null will unset the tag once writing is enabled
   }
 ]
 ```
 
-**NOTE:** Key values are typically but not always strings. Additionally not all tags are writeable. See [`exiftool` tag documentation](https://exiftool.org/TagNames/index.html) for complete details.
+**NOTE:** Key values are typically, but not always, strings. Additionally, not all tags are writable. See [`exiftool` tag documentation](https://exiftool.org/TagNames/index.html) for complete details.
 
 ## USAGE
 
@@ -106,20 +108,20 @@ This could be called as part of a build step, or a standalone script.
 ```javascript
 import { extractMetadataToJsonFile } from 'exif-extract'
 // Node modules for file paths
-import path from 'path'.
+import path from 'path'
 import { fileURLToPath } from 'url'
 
 // Get the location of this script
-// ES modules cannot access node vars like __dirname, so we must re-implement it.
-const __dirname = path.dirname(fileURLToPath(import.meta.url))
+// ES modules cannot access Node globals like __dirname, so we derive it from import.meta.url.
+const rootDir = path.dirname(fileURLToPath(import.meta.url))
 
-// The source images' relative (or absolute) location
-const srcDir = path.join(__dirname, '../src/content/your-media-archive')
+// The source images' relative (to rootDir) or absolute location
+const srcDir = path.join(rootDir, '../src/content/your-media-archive')
 
-// The relative location of the output JSON file
+// The relative (to rootDir) or absolute output JSON path (file path or directory)
 const outputPath = '../src/content/your-media-archive/'
 
-// Output file name with extension
+// Output file name with extension (used when outputPath is a directory)
 const fileName = 'media-archive.json'
 
 // The file types to include. Defaults to ['.jpg', '.jpeg']
@@ -127,8 +129,8 @@ const validExtensions = ['.jpg', '.jpeg', '.png', '.gif', '.mp3', '.mp4']
 
 // An array of EXIF fields to extract from media files; the exact tags available depend on the file type; see notes below.
 // Defaults to an empty array, which will extract all available tags on each file.
-// This can be good for inspecting what tags are avalible, but is a lot of extraneous data.
-const exifTags = [
+// This can be good for inspecting what tags are available, but is a lot of extraneous data.
+const tagOptions = [
   'FileName',
   'SourceFile',
   'Directory',
@@ -139,22 +141,26 @@ const exifTags = [
   'ImageSize',
   'Title',
   'Description',
-  { AltTextAccessibility : 'An image of an engineer reading documentation.' }, // Object syntax, not saved to file
+  { AltTextAccessibility: 'An image of an engineer reading documentation.' }, // Object syntax, with a fallback value
   {
-    CopyrightNotice: {val: '© All rights reserved.', write: true} // Object syntax, saved back to file metadata
+    CopyrightNotice: { val: '© All rights reserved.', write: true } // Object syntax, also logged if it's missing
   },
   'CreatorContactInfo'
 ]
 
 extractMetadataToJsonFile({
-  __dirname,
+  rootDir,
   srcDir,
   outputPath,
-  exifTags,
+  fileName,
+  tagOptions,
   validExtensions
 })
   .then((result) => {
-    console.log('extractToJson did not encounter errors.')
+    console.log(
+      'extractMetadataToJsonFile did not encounter errors.',
+      result.length
+    )
   })
   .catch((error) => {
     console.error('Error:', error)
@@ -163,7 +169,9 @@ extractMetadataToJsonFile({
 
 ### Parallelism
 
-`exif-extract` uses `exiftool-vendored` as a singleton to extract one file per call. To improve performance, `exif-extract` uses a promises-based approach to asynchronously process multiple files at once, which is is throttled by the default settings of the `exiftool-vendored` singleton. `exif-extract` does not currently offer a direct way to manipulate the `exiftool-vendored` singleton default settings.
+Each call to `exif-extract` starts its own `exiftool-vendored` instance, so you can safely run several at once, for example one for each Astro collection. Within a call, multiple files are processed at the same time, throttled by the default settings of `exiftool-vendored`. `exif-extract` does not currently offer a direct way to change these settings.
+
+If some files can't be read, they're logged and left out of the results. If none of them can be read, `exif-extract` throws, and any existing JSON file is left as it was.
 
 See [exiftool-vendored Performance](https://github.com/photostructure/exiftool-vendored.js?tab=readme-ov-file#performance) for details.
 
@@ -178,14 +186,14 @@ EXIF tag names are [PascalCased](https://photostructure.github.io/exiftool-vendo
 | ------------------------------------ | ------------------------------------------------------------------------ | ---------------------------------------- |
 | Creator                              | `Creator<Array>`                                                         | `Artist<String>`, `By-line<String>`      |
 | Creator: Job Title                   | `AuthorsPosition<String>`, `By-lineTitle<String>`                        | n/a                                      |
-| Creator: Address                     | `CreatorAddress<String>`,                                                | `CreatorContactInfo.CiAdrExtadr<String>` |
+| Creator: Address                     | `CreatorAddress<String>`                                                 | `CreatorContactInfo.CiAdrExtadr<String>` |
 | Creator: City                        | `CreatorCity<String>`                                                    | `CreatorContactInfo.CiAdrCity<String>`   |
 | Creator: State/Province              | `CreatorRegion<String>`                                                  | `CreatorContactInfo.CiAdrRegion<String>` |
 | Creator: Postal Code                 | `CreatorPostalCode<String>`                                              | `CreatorContactInfo.CiAdrPcode<String>`  |
 | Creator: Country                     | `CreatorCountry<String>`                                                 | `CreatorContactInfo.CiAdrCtry<String>`   |
 | Creator: Phone(s)                    | `CreatorWorkTelephone<String>`                                           | `CreatorContactInfo.CiTelWork<String>`   |
 | Creator: Email(s)                    | `CreatorWorkEmail<String>`                                               | `CreatorContactInfo.CiEmailWork<String>` |
-| Creator: Website(s)                  | `CreatorWorkURL<String>`,                                                | `CreatorContactInfo.CiUrlWork<String>`   |
+| Creator: Website(s)                  | `CreatorWorkURL<String>`                                                 | `CreatorContactInfo.CiUrlWork<String>`   |
 | Headline                             | `Headline<String>`                                                       | n/a                                      |
 | Description                          | `Description<String>`, `Caption-Abstract<String>`                        | n/a                                      |
 | Alt Text (accessibility)             | `AltTextAccessibility<String>`                                           | n/a                                      |
@@ -209,34 +217,33 @@ EXIF tag names are [PascalCased](https://photostructure.github.io/exiftool-vendo
 | Copyright Status ††                  | `XMP-xmpRights:Marked<String('true'\|'false')\|Number(1\|0) \| null>`    | `CopyrightFlag<Boolean\|null>`           |
 | Rights Usage Terms                   | `UsageTerms<String>`, `'xmp:usageterms'<String>`                         | n/a                                      |
 
-† The `Keywords` key is unavailable on MP3 and assumably MPG-1 MPG-2; use `Subject` instead (or both) for greater portability.
+† The `Keywords` key is unavailable on MP3 and presumably MPG-1 / MPG-2; use `Subject` instead (or both) for greater portability.
 
 †† Adobe Bridge reliably updates its 'Copyright Status' field via the `XMP-xmpRights:Marked` tag, but a raw read from a file will reveal the value is assigned to `CopyrightFlag` instead. However, direct writes to `CopyrightFlag` will not be read by Bridge, and I am unsure if this is an implementation bug in Bridge. Updating subject adjacent tags like `CopyrightStatus` and `XMP: copyright status` do not affect the 'Copyright Status' field.
 `XMP-xmpRights:Marked` accepts numerical 1 or 0 and String values of 'true' or 'false', but `exiftool-vendored` will throw if passed a boolean value of `true` or `false`.
 
 ### Asymmetrical Tags & Writing to Files
 
-Sometimes, when writing values back to a file, the tags you provide to the `exifTags` array and where these values are written to on a media file can be asymmetrical. One reason is that not all tags are represented on all media types. In other cases, some keys may be a part of a group of related fields represented as objects.
+Sometimes, when writing values back to a file, the tags you provide to the `tagOptions` array and where these values are written to on a media file can be asymmetrical. One reason is that not all tags are represented on all media types. In other cases, some keys may be a part of a group of related fields represented as objects.
 
 #### Mixed Tag Support
 
 Some tags are unevenly represented across media types. In fact, of the thousands of tags in the `exiftool-vendored` corpus, only a handful are commonly used. To increase compatibility and portability across tools and media, apps like Adobe Bridge and `exiftool` may write tag data to a range of additional or substitute tags commonly used for similar purposes. This can create a condition where the tag you pass in might not be returned by `exif-extract`, even though it may have been written to the file via an analogous tag.
 
-MP3 files, for example, do not have a `Keywords` tag but do have a `Subject` tag. So, for portability, Adobe Bridge will write data in its Keywords field to both `Subject` and `Keywords` EXIF tags on JPEG files, though on MP3s, only the `Subject` appears. So if your script only passes in `Keywords` into the `exifTags` filter, the value will be missing for MP3s. To get around this, if you have a mix of media types, you should favour `Subject` over `Keywords` (or use both).
+MP3 files, for example, do not have a `Keywords` tag but do have a `Subject` tag. So, for portability, Adobe Bridge will write data in its Keywords field to both `Subject` and `Keywords` EXIF tags on JPEG files, though on MP3s, only the `Subject` appears. So if your script only passes `Keywords` into the `tagOptions` filter, the value will be missing for MP3s. To get around this, if you have a mix of media types, you should favour `Subject` over `Keywords` (or use both).
 
 #### Object Groups & 'Flattened' Tags
 
 Another category of asymmetry comes from tag groups. An easy example is the "Creator: XYZ" fields in Adobe Bridge, which are represented as the `CreatorContactInfo` object by `exiftool-vendored`. To make it easier to write to group properties, `exiftool-vendored` exposes several 'flattened' tags for convenience.
 
-For convenience, `exif-extract` will include these 'flattened' keys in its output. However, if you would _also_ like to receive the parent object and its other properties, you must also pass in the parent object key, e.g., `CreatorContactInfo`.
+For convenience, `exif-extract` will include these 'flattened' keys in its output. However, if you would _also_ like to receive the parent object and its other properties, you must also pass in the parent object key, e.g., `'CreatorContactInfo'`.
 
 Config:
 
 ```javascript
-const exifTags = [
-    { CreatorWorkURL: {val: 'https://example.com', write: true} },  // will be passed through to output as CreatorWorkURL, but saved to file as 'CreatorContactInfo.CiUrlWork'
-    CreatorContactInfo, // pass in the parent object to have it and its properties added to the output.
-    ...
+const tagOptions = [
+  { CreatorWorkURL: { val: 'https://example.com', write: true } }, // CreatorWorkURL in the output, but 'CreatorContactInfo.CiUrlWork' in the file
+  'CreatorContactInfo' // pass in the parent object to have it and its properties added to the output.
 ]
 ```
 
@@ -246,30 +253,26 @@ Result:
 {
  CreatorWorkURL: 'https://example.com',
  CreatorContactInfo: {
-    CiUrlWork: 'https://example.com',
-    ...
+    CiUrlWork: 'https://example.com'
  }
 }
 ```
 
 #### Handling Asymmetrical Tags & Pass-Through values
 
-To provide a better DX, `exif-extract` will 'pass through' to output keys presented in object notion with a fallback value, regardless of whether that key could usually be found in a file's metadata. In other words, even though a tag may not be natively symmetrical, we will make it appear as if it were in the returned output. For example, if you pass `Keywords` into the `exifTags` array, the output will contain the `Keywords` tag, even if a media type doesn't natively support it. This is also true for keys with the `write: true` flag, provided the key is known to `exiftool`. See also [Write Errors](#write-errors).
+To provide a better DX, `exif-extract` will 'pass through' to output keys presented in object notation with a fallback value, regardless of whether that key could usually be found in a file's metadata. In other words, even though a tag may not be natively symmetrical, we will make it appear as if it were in the returned output. For example, if you pass `{ Keywords: 'default' }` into the `tagOptions` array, the output will contain the `Keywords` tag, even if a media type doesn't natively support it. This is also true for keys with the `write: true` flag, provided the key is known to `exiftool`. See also [Write Errors](#write-errors).
 
 ##### Custom Keys
 
 This pass-through behaviour allows you to create arbitrary 'custom keys' unavailable in the file.† Providing a unique prefix for any custom key is advisable to avoid collisions with pre-existing keys. So long as `exif-extract` does not encounter a key of the same name with a set value, your custom value will be passed through to the output.
 
 ```javascript
-const exifTags = [
-    { 'MY:CustomTag': 'Custom Value' },
-    ...
-]
+const tagOptions = [{ 'MY:CustomTag': 'Custom Value' }]
 ```
 
 It is important to remember that this behaviour is unique to `exif-extract`. Keys that have been 'passed through' to the output are not saved to a file and are only a result of the configuration passed to `exif-extract`.
 
-† While `exiftool` does provide a means for creating arbitrary XML tags and saving them, this functionality is beyond the scope of `exif-extract`.
+† While `exiftool` does provide a means for creating arbitrary XMP tags and saving them, this functionality is beyond the scope of `exif-extract`.
 
 #### Write Errors
 
