@@ -1,11 +1,9 @@
 import fs from 'fs'
 import path from 'path'
-import { endExifTool } from './modules/exiftool-instance.mjs'
+import { createExifTool } from './modules/exiftool-instance.mjs'
 import {
-  clearMissingTags,
   isObject,
   mergeOptions,
-  missingTags,
   resolveOutputFilePath,
   writeToFile
 } from './modules/helpers.mjs'
@@ -49,6 +47,35 @@ import { processDirectories } from './modules/logic.mjs'
  */
 
 /**
+ * Extract metadata from media files, with a list of any missing tags.
+ * @param {import('./modules/typedefs.mjs').Options} options - Merged and validated options.
+ * @returns {Promise<{ metadata: Array<Record<string, unknown>>, missingTags: import('./modules/typedefs.mjs').MissingTags }>} The metadata and missing tags.
+ */
+async function runExtraction({ rootDir, srcDir, tagOptions, validExtensions }) {
+  const run = { exifTool: createExifTool(), missingTags: {} }
+
+  try {
+    const metadata = await processDirectories(
+      path.resolve(rootDir, srcDir),
+      rootDir,
+      tagOptions,
+      validExtensions,
+      run
+    )
+    console.log('Metadata extracted.')
+    if (Object.keys(run.missingTags).length > 0) {
+      console.error('Missing metadata:', run.missingTags)
+    }
+    return { metadata, missingTags: run.missingTags }
+  } catch (error) {
+    console.error('Error extracting metadata:', error)
+    throw error
+  } finally {
+    await run.exifTool.end()
+  }
+}
+
+/**
  * Extract metadata from media files in a directory and return it as an array of objects.
  * @param {import('./modules/typedefs.mjs').Options} opts - An options object containing the following properties:
  *   - rootDir: The absolute path to the project directory.
@@ -66,31 +93,9 @@ async function extractMetadata(opts) {
   }
 
   // Merge and validate options (outputPath is optional for extractMetadata).
-  const { rootDir, srcDir, tagOptions, validExtensions } = mergeOptions(opts, {
-    requireOutputPath: false
-  })
-  const resolvedSrcDir = path.resolve(rootDir, srcDir)
-
-  clearMissingTags()
-
-  try {
-    const metadataList = await processDirectories(
-      resolvedSrcDir,
-      rootDir,
-      tagOptions,
-      validExtensions
-    )
-    console.log('Metadata extracted.')
-    if (Object.keys(missingTags).length > 0) {
-      console.error('Missing metadata:', missingTags)
-    }
-    return metadataList
-  } catch (error) {
-    console.error('Error extracting metadata:', error)
-    throw error
-  } finally {
-    await endExifTool()
-  }
+  const options = mergeOptions(opts, { requireOutputPath: false })
+  const { metadata } = await runExtraction(options)
+  return metadata
 }
 
 /**
@@ -110,12 +115,11 @@ async function extractMetadataToJsonFile(opts) {
   }
 
   // Merge and validate options (outputPath is required when writing to a JSON file).
-  const { rootDir, outputPath, fileName } = mergeOptions(opts, {
-    requireOutputPath: true
-  })
+  const options = mergeOptions(opts, { requireOutputPath: true })
+  const { rootDir, outputPath, fileName } = options
 
   try {
-    const metadata = await extractMetadata(opts)
+    const { metadata, missingTags } = await runExtraction(options)
     const jsonOutput = JSON.stringify(metadata, null, 2)
     const resolvedOutputPath = resolveOutputFilePath(
       rootDir,

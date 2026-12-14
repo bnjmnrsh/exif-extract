@@ -1,7 +1,6 @@
 import fs from 'fs'
 import path from 'path'
 import { defaults } from './default-options.mjs'
-import { getExifTool } from './exiftool-instance.mjs'
 
 /**
  * Helper to check if a value is a plain object.
@@ -238,9 +237,10 @@ async function getFiles(dir, extensions, filesList = []) {
  * @param {string} absFilePath - The absolute path of the file.
  * @param {string} tag - The tag to write.
  * @param {unknown} val - The value of the tag.
+ * @param {import('exiftool-vendored').ExifTool} exifTool - The ExifTool instance to use.
  * @returns {Promise<void>} A promise that resolves when the tag is successfully written to the file, or rejects with an error if there was a problem.
  */
-async function writeTagToFile(absFilePath, tag, val) {
+async function writeTagToFile(absFilePath, tag, val, exifTool) {
   try {
     await fs.promises.access(absFilePath, fs.constants.W_OK)
   } catch (error) {
@@ -256,7 +256,7 @@ async function writeTagToFile(absFilePath, tag, val) {
     console.log(
       `-- exiftool writing: ${tag} : ${val} \n   to file: ${absFilePath}`
     )
-    const result = await getExifTool().write(absFilePath, { [tag]: val })
+    const result = await exifTool.write(absFilePath, { [tag]: val })
     console.warn(`-- exiftool reports: ${JSON.stringify(result)}`)
   } catch (error) {
     console.error('-- exiftool write error:', error)
@@ -327,45 +327,24 @@ async function writeToFile(
 }
 
 /**
- * A map of missing tags per media file.
- * @type {Record<string, Record<string, unknown>>}
- */
-const missingTags = {}
-
-/**
- * Clears all recorded missing tags in place.
- * @returns {void}
- */
-function clearMissingTags() {
-  for (const key of Object.keys(missingTags)) {
-    delete missingTags[key]
-  }
-}
-
-/**
- * Extracts the file name from the absolute file path and records the missing tag and fallback value.
- * @param {string} absFilePath - The absolute file path.
+ * Records a missing tag and its fallback value.
+ * @param {import('./typedefs.mjs').MissingTags} missingTags - The current run's missing tags, this is added to.
+ * @param {string} sourceFile - The media file's path, relative to rootDir.
  * @param {string} tag - The missing EXIF tag.
  * @param {unknown} val - The default value for the missing EXIF tag.
  * @returns {void}
  */
-function logMissingTag(absFilePath, tag, val) {
-  const fileName = path.basename(absFilePath)
-
-  if (!missingTags[fileName]) {
-    missingTags[fileName] = {}
-  }
-  missingTags[fileName][tag] = val
+function logMissingTag(missingTags, sourceFile, tag, val) {
+  missingTags[sourceFile] ??= {}
+  missingTags[sourceFile][tag] = val
 }
 
 export {
-  clearMissingTags,
   conditionalRightHandMerge,
   getFiles,
   isObject,
   logMissingTag,
   mergeOptions,
-  missingTags,
   resolveOutputFilePath,
   validateOptions,
   writeTagToFile,

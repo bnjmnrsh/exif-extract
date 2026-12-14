@@ -2,9 +2,9 @@
 
 **THIS PROJECT IS IN BETA:** _Expect changes in API, incomplete documentation, and bugs. PRs and reports welcome._
 
-`exif-extract` is a thin wrapper for [`exiftool-vendored`](https://photostructure.github.io/exiftool-vendored.js/index.html), which in turn, is a JavaScript implementation of the excellent CLI application [`exiftool`](https://exiftool.org).
+`exif-extract` is a thin wrapper for [`exiftool-vendored`](https://photostructure.github.io/exiftool-vendored.js/index.html), which in turn is a Node.js wrapper for the excellent CLI application [`exiftool`](https://exiftool.org).
 
-`exif-extract` is designed to iterate over the content of a directory tree searching for targeted media types and returns a filtered set of EXIF metadata either as a JavaScript object or written to the filesystem as JSON. `exif-extract` provides a simple API and basic configuration options, including the ability to return default values for empty/missing EXIF tags, and optionally write these values back to the media file if desired.
+`exif-extract` is designed to iterate over the content of a directory tree searching for targeted media types and returns a filtered set of EXIF metadata either as a JavaScript object or written to the filesystem as JSON. `exif-extract` provides a simple API and basic configuration options, including the ability to return default values for empty/missing EXIF tags.
 
 `exif-extract` was created to generate JSON endpoints for [Astro Data Collections](https://docs.astro.build/en/guides/content-collections/) from a directory of media files annotated using Adobe Bridge. While the documentation and examples here are primarily concerned with key-field mappings between Adobe Bridge's 'IPTC CORE' metadata fields and `exiftool` tags, `exif-extract` is agnostic of both Astro and Adobe Bridge and is compatible with any EXIF key supported by `exiftool-vendored`.
 
@@ -38,7 +38,7 @@
 ## INSTALLATION
 
 ```bash
-    npm i -D bnjmnrsh/exif-extract#v0.0.1
+    npm i -D bnjmnrsh/exif-extract#v0.1.0
 ```
 
 We recommend pegging your install to a tag, as this will ensure any changes will not affect your output. Requires Node.js `>=22` (per `exiftool-vendored`).
@@ -81,18 +81,18 @@ const tagOptions = [
 
 Writing back values to media files is particularly useful for tags whose value can be safely assumed and _must also_ exist on the media file (e.g., copyright information). These default values will not overwrite any existing value found in the tag unless it is an empty string.
 
-> **NOTE:** Direct write-back to media files is currently disabled in `modules/logic.mjs` while flattened-tag overwrite asymmetry is being resolved. Setting `write: true` currently records missing tags to a timestamped `missing-tags-<dir>.json` log file instead of modifying media files on disk.
+> **NOTE:** Direct write-back to media files is currently disabled in `modules/logic.mjs` while flattened-tag overwrite asymmetry is being resolved. For now, `extractMetadataToJsonFile()` lists any missing tags set to `write: true` in a `<timestamp>-missing-tags-<dir>.json` file next to its output, and your media files aren't changed.
 
 ```javascript
 const tagOptions = [
   {
     CopyrightNotice: {
       val: '© Some rights reserved.',
-      write: true // Log/write back to the media file
+      write: true // Log if it's missing from the media file
     }
   },
   {
-    Subject: { val: null, write: true } // passing null will unset a tag on the media file.
+    Subject: { val: null, write: true } // null will unset the tag once writing is enabled
   }
 ]
 ```
@@ -141,9 +141,9 @@ const tagOptions = [
   'ImageSize',
   'Title',
   'Description',
-  { AltTextAccessibility: 'An image of an engineer reading documentation.' }, // Object syntax, not saved to file
+  { AltTextAccessibility: 'An image of an engineer reading documentation.' }, // Object syntax, with a fallback value
   {
-    CopyrightNotice: { val: '© All rights reserved.', write: true } // Object syntax, saved back to file metadata
+    CopyrightNotice: { val: '© All rights reserved.', write: true } // Object syntax, also logged if it's missing
   },
   'CreatorContactInfo'
 ]
@@ -169,7 +169,9 @@ extractMetadataToJsonFile({
 
 ### Parallelism
 
-`exif-extract` uses `exiftool-vendored` as a singleton to extract one file per call. To improve performance, `exif-extract` uses a promises-based approach to asynchronously process multiple files at once, which is throttled by the default settings of the `exiftool-vendored` singleton. `exif-extract` does not currently offer a direct way to manipulate the `exiftool-vendored` singleton default settings.
+Each call to `exif-extract` starts its own `exiftool-vendored` instance, so you can safely run several at once, for example one for each Astro collection. Within a call, multiple files are processed at the same time, throttled by the default settings of `exiftool-vendored`. `exif-extract` does not currently offer a direct way to change these settings.
+
+If some files can't be read, they're logged and left out of the results. If none of them can be read, `exif-extract` throws, and any existing JSON file is left as it was.
 
 See [exiftool-vendored Performance](https://github.com/photostructure/exiftool-vendored.js?tab=readme-ov-file#performance) for details.
 
@@ -240,7 +242,7 @@ Config:
 
 ```javascript
 const tagOptions = [
-  { CreatorWorkURL: { val: 'https://example.com', write: true } }, // will be passed through to output as CreatorWorkURL, but saved to file as 'CreatorContactInfo.CiUrlWork'
+  { CreatorWorkURL: { val: 'https://example.com', write: true } }, // CreatorWorkURL in the output, but 'CreatorContactInfo.CiUrlWork' in the file
   'CreatorContactInfo' // pass in the parent object to have it and its properties added to the output.
 ]
 ```

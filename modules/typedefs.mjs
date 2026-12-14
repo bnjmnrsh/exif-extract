@@ -17,4 +17,16 @@
  * @property {Array<string>} [validExtensions] - An array of valid media extensions.
  */
 
+/**
+ * Tags that were missing from each media file, and the fallback values used instead.
+ * @typedef {Record<string, Record<string, unknown>>} MissingTags
+ */
+
+/**
+ * What belongs to a single run. Runs can overlap, so none of this is shared between them.
+ * @typedef {object} Run
+ * @property {import('exiftool-vendored').ExifTool} exifTool - The run's own ExifTool instance.
+ * @property {MissingTags} missingTags - Missing tags found so far.
+ */
+
 export {}
