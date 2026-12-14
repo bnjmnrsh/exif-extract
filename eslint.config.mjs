@@ -1,13 +1,23 @@
+import js from '@eslint/js'
+import { flatConfigs as importXFlatConfigs } from 'eslint-plugin-import-x'
+import { configs as jsdocConfigs } from 'eslint-plugin-jsdoc'
+import globals from 'globals'
+import tseslint from 'typescript-eslint'
+
 export default [
   {
-    extends: [
-      'plugin:@typescript-eslint/recommended',
-      'plugin:jsdoc/recommended-typescript-flavor-error',
-      'plugin:import/recommended'
-    ],
-    ignores: ['**/node_modules'],
-    parser: '@typescript-eslint/parser',
-    plugins: ['jsdoc'],
+    ignores: ['**/node_modules/**', '.prettierrc.cjs']
+  },
+  js.configs.recommended,
+  ...tseslint.configs.recommended,
+  jsdocConfigs['flat/recommended-typescript-flavor-error'],
+  importXFlatConfigs.recommended,
+  {
+    languageOptions: {
+      globals: {
+        ...globals.node
+      }
+    },
     rules: {
       '@typescript-eslint/no-unused-vars': 'error',
       'no-useless-assignment': 'error',
@@ -25,9 +35,6 @@ export default [
       'prefer-spread': 'error',
       'prefer-template': 'error',
       'require-yield': 'error',
-      'rest-spread-spacing': 'error',
-      'sort-imports': 'error',
-      'sort-keys': 'error',
       'sort-vars': 'error'
     }
   }
