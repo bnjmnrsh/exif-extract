@@ -502,6 +502,11 @@ describe('exif-extract', () => {
     })
 
     it('only reads new and changed files', async (t) => {
+      const file = path.join(dir, 'b.jpg')
+      const modified = new Date('2024-01-01')
+      fs.utimesSync(file, modified, modified)
+      const before = fs.statSync(file)
+
       const first = await run(t)
       assert.deepEqual(first.read, ['a.jpg', 'b.jpg'])
 
@@ -514,10 +519,10 @@ describe('exif-extract', () => {
       )
 
       // The same length, with the old modified time put back, as some apps do
-      const file = path.join(dir, 'b.jpg')
-      const { atime, mtime } = fs.statSync(file)
       await write('b.jpg', { Title: 'New' })
-      fs.utimesSync(file, atime, mtime)
+      fs.utimesSync(file, modified, modified)
+      const { size, mtimeMs } = fs.statSync(file)
+      assert.deepEqual([size, mtimeMs], [before.size, before.mtimeMs])
       await write('c.jpg', { Title: 'Three' })
       fs.rmSync(path.join(dir, 'a.jpg'))
 
