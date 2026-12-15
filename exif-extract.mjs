@@ -1,6 +1,6 @@
 import fs from 'fs'
 import path from 'path'
-import { Cache, defaultCachePath } from './modules/cache.mjs'
+import { Cache, getCacheFile } from './modules/cache.mjs'
 import { createExifTool } from './modules/exiftool-instance.mjs'
 import {
   isObject,
@@ -73,20 +73,19 @@ async function runExtraction({
     tags: listTags(tagOptions).map(({ tag }) => tag),
     useMWG
   }
-  const cachePath =
-    cache === true
-      ? defaultCachePath(settings.rootDir, [
-          path.resolve(rootDir, srcDir),
-          validExtensions,
-          settings
-        ])
-      : cache && path.resolve(rootDir, cache)
+  const cacheFile =
+    cache &&
+    getCacheFile(cache, settings.rootDir, [
+      path.resolve(rootDir, srcDir),
+      validExtensions,
+      settings
+    ])
 
   /** @type {import('./modules/typedefs.mjs').Run} */
   const run = {
     exifTool: createExifTool({ useMWG, maxProcs }),
     missingTags: {},
-    cache: cachePath ? new Cache(cachePath, settings) : undefined
+    cache: cacheFile ? new Cache(cacheFile, settings) : undefined
   }
 
   try {
@@ -123,7 +122,7 @@ async function runExtraction({
  *   - tagOptions: An array of EXIF tags to extract.
  *   - validExtensions: An array of valid media extensions.
  *   - useMWG: Look for a tag's value under its related names too (defaults to false).
- *   - cache: True to only read new and changed files, or the path of a cache file (defaults to false).
+ *   - cache: True to only read new and changed files, or a folder to keep the cache in (defaults to false).
  *   - maxProcs: How many copies of ExifTool to run at once.
  * @returns {Promise<Array<Metadata>>} A Promise that resolves to an array of extracted metadata objects.
  * @throws {Error} If the provided options are not valid.
@@ -150,7 +149,7 @@ async function extractMetadata(opts) {
  *   - tagOptions: An array of EXIF tags to extract.
  *   - validExtensions: An array of valid media extensions.
  *   - useMWG: Look for a tag's value under its related names too (defaults to false).
- *   - cache: True to only read new and changed files, or the path of a cache file (defaults to false).
+ *   - cache: True to only read new and changed files, or a folder to keep the cache in (defaults to false).
  *   - maxProcs: How many copies of ExifTool to run at once.
  * @returns {Promise<Array<Metadata>>} A Promise that resolves to the extracted metadata array.
  */

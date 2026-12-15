@@ -24,7 +24,7 @@
  * @property {Array<TagOps>} [tagOptions] - An array of EXIF tags to extract.
  * @property {Array<string>} [validExtensions] - An array of valid media extensions.
  * @property {boolean} [useMWG] - Look for a tag's value under its related names too (defaults to false).
- * @property {boolean | string} [cache] - Set to true to only read new and changed files, or to a path (relative to rootDir, or absolute) to choose where the cache is kept (defaults to false).
+ * @property {boolean | string} [cache] - Set to true to only read new and changed files, or to a folder (relative to rootDir, or absolute) to choose where the cache is kept (defaults to false).
  * @property {number} [maxProcs] - How many copies of ExifTool to run at once (defaults to a quarter of your processor's cores).
  */
 

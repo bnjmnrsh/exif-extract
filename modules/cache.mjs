@@ -20,12 +20,11 @@ function hash(values) {
 }
 
 /**
- * Finds where to keep the cache if no path is given: in the node_modules folder of the project that rootDir is in.
+ * Finds the node_modules folder of the project that rootDir is in, to keep the cache in if no folder is given.
  * @param {string} rootDir - The absolute path to the project directory, or a folder inside it.
- * @param {Array<unknown>} identity - What makes this run different from others, so that each has its own file.
- * @returns {string} The absolute path of the cache file.
+ * @returns {string} The absolute path of the cache folder.
  */
-export function defaultCachePath(rootDir, identity) {
+function defaultFolder(rootDir) {
   let project = rootDir
   while (!fs.existsSync(path.join(project, 'package.json'))) {
     const parent = path.dirname(project)
@@ -35,11 +34,20 @@ export function defaultCachePath(rootDir, identity) {
     }
     project = parent
   }
-  return path.join(
-    project,
-    'node_modules/.cache/exif-extract',
-    `${hash([rootDir, ...identity]).slice(0, 16)}.json`
-  )
+  return path.join(project, 'node_modules/.cache/exif-extract')
+}
+
+/**
+ * Finds the cache file for a run. Runs with different folders or settings each get their own.
+ * @param {true | string} cache - True for the default folder, or a folder (relative to rootDir, or absolute).
+ * @param {string} rootDir - The absolute path to the project directory, or a folder inside it.
+ * @param {Array<unknown>} identity - What makes this run different from others.
+ * @returns {string} The absolute path of the cache file.
+ */
+export function getCacheFile(cache, rootDir, identity) {
+  const folder =
+    cache === true ? defaultFolder(rootDir) : path.resolve(rootDir, cache)
+  return path.join(folder, `${hash([rootDir, ...identity]).slice(0, 16)}.json`)
 }
 
 /**
@@ -90,7 +98,7 @@ export class Cache {
     }
     if (saved?.type !== CACHE_TYPE) {
       throw new Error(
-        `The cache path is an existing file that isn't a cache, so it won't be replaced: ${filePath}`
+        `There's already a file here that isn't a cache, so it won't be replaced: ${filePath}`
       )
     }
     if (saved.key === this.#key && isObject(saved.files)) {

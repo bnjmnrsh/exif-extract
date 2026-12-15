@@ -448,7 +448,7 @@ describe('exif-extract', () => {
     for (const cache of ['', 1, null]) {
       assert.throws(
         () => validateOptions({ ...base, cache }),
-        /cache must be true, false or a path/
+        /cache must be true, false or a folder/
       )
     }
     for (const maxProcs of [0, 1.5, '4']) {
@@ -494,7 +494,7 @@ describe('exif-extract', () => {
         rootDir: dir,
         srcDir: '.',
         tagOptions,
-        cache: 'new/folder/cache.json'
+        cache: 'new/folder'
       }
       await write('a.jpg', {
         Title: 'One',
@@ -534,7 +534,9 @@ describe('exif-extract', () => {
         third.results.map((r) => r.Title),
         ['New', 'Three']
       )
-      const cache = fs.readFileSync(path.join(dir, options.cache), 'utf8')
+      const folder = path.join(dir, options.cache)
+      const [cacheFile] = fs.readdirSync(folder)
+      const cache = fs.readFileSync(path.join(folder, cacheFile), 'utf8')
       assert.deepEqual(Object.keys(JSON.parse(cache).files).sort(), [
         'b.jpg',
         'c.jpg'
@@ -594,21 +596,48 @@ describe('exif-extract', () => {
     })
 
     it("never replaces a file that isn't a cache", async () => {
-      const file = path.join(dir, 'important.json')
+      await extractMetadata(options)
+      const folder = path.join(dir, options.cache)
+      const file = path.join(folder, fs.readdirSync(folder)[0])
       for (const content of ['{"name":"important"}', 'not JSON', 'null']) {
         fs.writeFileSync(file, content)
-        await assert.rejects(
-          extractMetadata({ ...options, cache: 'important.json' }),
-          /cache/
-        )
+        await assert.rejects(extractMetadata(options), /cache/)
         assert.equal(fs.readFileSync(file, 'utf8'), content)
       }
+      await assert.rejects(
+        extractMetadata({ ...options, cache: 'a.jpg' }),
+        /cache must be a folder, but this is a file/
+      )
+    })
+
+    it('lets every collection use the same folder', async (t) => {
+      const collections = [
+        { tagOptions: ['Title'] },
+        { tagOptions: ['FileName'] },
+        { useMWG: true },
+        { srcDir: 'sub' }
+      ]
+      fs.mkdirSync(path.join(dir, 'sub'))
+      fs.copyFileSync(path.join(dir, 'a.jpg'), path.join(dir, 'sub', 'd.jpg'))
+
+      // All at once, as they might be in a build script
+      const runAll = () =>
+        Promise.all(
+          collections.map((c) => extractMetadata({ ...options, ...c }))
+        )
+      const first = await runAll()
+      assert.equal(fs.readdirSync(path.join(dir, options.cache)).length, 4)
+
+      const log = t.mock.method(console, 'log', () => {})
+      assert.deepEqual(await runAll(), first)
+      const messages = log.mock.calls.map((call) => call.arguments[0])
+      assert.ok(!messages.includes('Reading:'))
     })
 
     it("still returns the results if the cache can't be saved", async (t) => {
       const warn = t.mock.method(console, 'warn', () => {})
       fs.writeFileSync(path.join(dir, 'file'), '')
-      const { results } = await run(t, { cache: 'file/cache.json' })
+      const { results } = await run(t, { cache: 'file/cache' })
       assert.equal(results.length, 2)
       assert.match(warn.mock.calls[0].arguments[0], /The cache wasn't saved/)
     })

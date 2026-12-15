@@ -44,7 +44,7 @@ Feature requests and bug reports welcome.
 ## INSTALLATION
 
 ```bash
-    npm i -D bnjmnrsh/exif-extract#v0.3.0
+    npm i -D bnjmnrsh/exif-extract#v0.3.1
 ```
 
 We recommend pegging your install to a tag, as this will ensure any changes will not affect your output. Requires Node.js `>=22` (per `exiftool-vendored`).
@@ -72,7 +72,7 @@ Both methods accept the same base settings object, with `extractMetadataToJsonFi
 | `opt.outputPath<String>` ( `extractMetadataToJsonFile()` only ) | Relative (to `rootDir`) or absolute path to the output JSON file (e.g. `../src/content/media-archive.json`) or output directory (e.g. `../src/content/media-archive/`). |
 | `opt.fileName<String>` ( `extractMetadataToJsonFile()` only )   | Optional output JSON filename used when `outputPath` is a directory (defaults to `'metadata.json'`).                                                                    |
 | `opt.useMWG<Boolean>`                                           | Look for a tag's value under its related names too, e.g. `Artist` when you ask for `Creator` (defaults to `false`). See [Related tags](#related-tags-mwg).              |
-| `opt.cache<Boolean\|String>`                                    | Set to `true` to only read new and changed files, or to a path to choose where the cache is kept (defaults to `false`). See [Cache](#cache).                            |
+| `opt.cache<Boolean\|String>`                                    | Set to `true` to only read new and changed files, or to a folder to choose where the cache is kept (defaults to `false`). See [Cache](#cache).                          |
 | `opt.maxProcs<Number>`                                          | How many copies of `exiftool` to run at once (defaults to a quarter of your processor's cores). See [More than one processor](#more-than-one-processor).                |
 
 ### FALLBACK VALUES
@@ -304,7 +304,9 @@ With `cache: true`, the first run reads every file and remembers what it found. 
 
 > **NOTE:** In some server environments, including many CI services, files may always look new to the system, because each build starts from a fresh copy of your project. The cache still works there, but every file will be read each time.
 
-The cache is kept in your project's `node_modules/.cache/exif-extract/` folder, with a separate file for each combination of folder and tags. To keep it somewhere else, set `cache` to a file path instead, e.g. `cache: '.cache/media.json'`. If you do, use a different file for each collection, and don't commit it, as it can contain any tag you've asked for.
+The cache is kept in your project's `node_modules/.cache/exif-extract/` folder. To keep it somewhere else, set `cache` to a folder instead, e.g. `cache: '.cache/exif-extract'`. If you do, don't commit it, as it can contain any tag you've asked for.
+
+You can use the same setting for all of your collections. Each one gets its own file in the folder.
 
 Every file is read again if you ask for different tags, change `useMWG`, or update `exif-extract`. Changing a fallback value doesn't cause this. To clear the cache, delete its folder.
 
