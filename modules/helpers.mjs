@@ -5,10 +5,19 @@ import { defaults } from './default-options.mjs'
 /**
  * Helper to check if a value is a plain object.
  * @param {unknown} value - The value to check.
- * @returns {boolean} True if the value is an object, false otherwise.
+ * @returns {value is Record<string, unknown>} True if the value is an object, false otherwise.
  */
 function isObject(value) {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/**
+ * Anything can be thrown, so this makes sure that we have an error to read from.
+ * @param {unknown} error - What was thrown.
+ * @returns {NodeJS.ErrnoException} The error.
+ */
+function toError(error) {
+  return error instanceof Error ? error : new Error(String(error))
 }
 
 /**
@@ -167,6 +176,7 @@ function validateOptions(opts, { requireOutputPath = false } = {}) {
 
 /**
  * Merge properties from the right-hand object into the left-hand object, but only if those properties already exist in the left-hand object.
+ * Properties set to undefined are ignored, so they keep their original value.
  * @param {Record<string, unknown>} obj1 - Original or default object.
  * @param {Record<string, unknown>} obj2 - A provided object.
  * @returns {Record<string, unknown>} A merged object.
@@ -178,7 +188,7 @@ function conditionalRightHandMerge(obj1, obj2) {
   }
   for (const key in obj1) {
     // Only assign values for keys that exist in original object.
-    if (Object.hasOwn(obj2, key)) {
+    if (Object.hasOwn(obj2, key) && obj2[key] !== undefined) {
       merged[key] = obj2[key]
     }
   }
@@ -189,7 +199,7 @@ function conditionalRightHandMerge(obj1, obj2) {
  * Merge project defaults with user-provided options.
  * @param {import('./typedefs.mjs').Options} options - User-provided options.
  * @param {{ requireOutputPath?: boolean }} [config] - Validation configuration.
- * @returns {import('./typedefs.mjs').Options} A merged options object.
+ * @returns {Required<import('./typedefs.mjs').Options>} A merged options object.
  */
 function mergeOptions(options, config = {}) {
   if (!isObject(options)) {
@@ -202,7 +212,7 @@ function mergeOptions(options, config = {}) {
       )
     }
   }
-  const merged = /** @type {import('./typedefs.mjs').Options} */ (
+  const merged = /** @type {Required<import('./typedefs.mjs').Options>} */ (
     conditionalRightHandMerge(defaults, options)
   )
 
@@ -239,7 +249,7 @@ async function getFiles(dir, extensions, filesList = [], parents = []) {
       try {
         stat = await fs.promises.stat(filePath)
       } catch (error) {
-        console.warn(`Skipped ${filePath}: ${error.message}`)
+        console.warn(`Skipped ${filePath}: ${toError(error).message}`)
         continue
       }
 
@@ -274,9 +284,10 @@ async function writeTagToFile(absFilePath, tag, val, exifTool) {
   try {
     await fs.promises.access(absFilePath, fs.constants.W_OK)
   } catch (error) {
-    if (error.code === 'ENOENT') {
+    const { code } = toError(error)
+    if (code === 'ENOENT') {
       throw new Error(`File does not exist: ${absFilePath}`, { cause: error })
-    } else if (error.code === 'EACCES') {
+    } else if (code === 'EACCES') {
       throw new Error(`File is not writable: ${absFilePath}`, { cause: error })
     } else {
       throw error
@@ -341,7 +352,7 @@ async function writeToFile(
   try {
     await fs.promises.access(targetDir, fs.constants.W_OK)
   } catch (error) {
-    if (error.code === 'EACCES') {
+    if (toError(error).code === 'EACCES') {
       throw new Error(`Directory is not writable: ${targetDir}`, {
         cause: error
       })
@@ -376,6 +387,7 @@ export {
   logMissingTag,
   mergeOptions,
   resolveOutputFilePath,
+  toError,
   validateOptions,
   writeTagToFile,
   writeToFile
