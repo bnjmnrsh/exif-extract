@@ -8,5 +8,6 @@ export const defaults = {
   outputPath: '',
   fileName: 'metadata.json',
   tagOptions: [],
-  validExtensions: ['.jpg', '.jpeg']
+  validExtensions: ['.jpg', '.jpeg'],
+  useMWG: false
 }
