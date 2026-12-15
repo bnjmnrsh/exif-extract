@@ -302,6 +302,106 @@ describe('exif-extract', () => {
     ])
   })
 
+  it('gives each item an id, relative to srcDir', async () => {
+    const dir = path.join(tmpRoot, 'ids')
+    fs.mkdirSync(path.join(dir, 'sub'), { recursive: true })
+    fs.writeFileSync(path.join(dir, 'photo.jpg'), TINY_JPEG)
+    fs.writeFileSync(path.join(dir, 'sub', 'photo.jpg'), TINY_JPEG)
+
+    for (const tagOptions of [['FileName'], []]) {
+      const results = await extractMetadata({
+        rootDir: tmpRoot,
+        srcDir: 'ids',
+        tagOptions
+      })
+      assert.deepEqual(results.map((r) => r.id).sort(), [
+        'photo.jpg',
+        'sub/photo.jpg'
+      ])
+    }
+  })
+
+  it('finds tags by their group prefix', async () => {
+    const dir = path.join(tmpRoot, 'prefixed')
+    const file = path.join(dir, 'prefixed.jpg')
+    fs.mkdirSync(dir)
+    fs.writeFileSync(file, TINY_JPEG)
+    const exifTool = createExifTool()
+    await exifTool.write(file, {
+      'XMP-xmpRights:Marked': 'true',
+      'XMP:UsageTerms': 'Terms',
+      'XMP-photoshop:City': 'Glasgow',
+      'IPTC:City': 'Govan'
+    })
+    await exifTool.end()
+
+    const [tags] = await extractMetadata({
+      rootDir: tmpRoot,
+      srcDir: dir,
+      tagOptions: [
+        { 'XMP-xmpRights:Marked': 'Fallback' },
+        'xmp:usageterms',
+        'XMP:City',
+        'IPTC:City',
+        'EXIF:City',
+        { 'MY:CustomTag': 'Custom' }
+      ]
+    })
+
+    assert.equal(tags['XMP-xmpRights:Marked'], true)
+    assert.equal(tags['xmp:usageterms'], 'Terms')
+    assert.equal(tags['XMP:City'], 'Glasgow')
+    assert.equal(tags['IPTC:City'], 'Govan')
+    assert.ok(!('EXIF:City' in tags))
+    assert.equal(tags['MY:CustomTag'], 'Custom')
+  })
+
+  it('uses every tag in an object', async () => {
+    const [tags] = await extractMetadata({
+      rootDir: tmpRoot,
+      srcDir: 'media',
+      tagOptions: [{ Credit: 'a', Source: { val: 'b' } }]
+    })
+    assert.equal(tags.Credit, 'a')
+    assert.equal(tags.Source, 'b')
+  })
+
+  it('warns about unknown options', async (t) => {
+    const warn = t.mock.method(console, 'warn', () => {})
+    await extractMetadata({
+      rootDir: tmpRoot,
+      srcDir: 'media',
+      tagOption: ['Title']
+    })
+    assert.equal(warn.mock.callCount(), 1)
+    assert.match(warn.mock.calls[0].arguments[0], /"tagOption".*tagOptions/)
+  })
+
+  it('skips files that are not really media, and broken or circular links', async (t) => {
+    const warn = t.mock.method(console, 'warn', () => {})
+    const dir = path.join(tmpRoot, 'unreadable')
+    fs.mkdirSync(dir)
+    fs.writeFileSync(path.join(dir, 'good.jpg'), TINY_JPEG)
+    fs.writeFileSync(path.join(dir, 'empty.jpg'), '')
+    fs.writeFileSync(path.join(dir, 'text.jpg'), 'not an image')
+    fs.symlinkSync(path.join(dir, 'missing.jpg'), path.join(dir, 'broken.jpg'))
+    fs.symlinkSync(dir, path.join(dir, 'loop'))
+
+    const results = await extractMetadata({
+      rootDir: tmpRoot,
+      srcDir: dir,
+      tagOptions: [{ Title: 'Fallback' }]
+    })
+    assert.deepEqual(
+      results.map((r) => r.id),
+      ['good.jpg']
+    )
+    const warnings = warn.mock.calls.map((c) => c.arguments[0]).join('\n')
+    for (const name of ['empty.jpg', 'text.jpg', 'broken.jpg', 'loop']) {
+      assert.match(warnings, new RegExp(`Skipped .*${name}: `))
+    }
+  })
+
   describe('with a stand-in ExifTool', () => {
     const process = (read, tagOptions = ['Title']) =>
       processDirectories(mediaDir, tmpRoot, tagOptions, ['.jpg'], {

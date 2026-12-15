@@ -195,6 +195,13 @@ function mergeOptions(options, config = {}) {
   if (!isObject(options)) {
     throw new Error(`opts must be an object. Received: ${typeof options}`)
   }
+  for (const name of Object.keys(options)) {
+    if (!Object.hasOwn(defaults, name)) {
+      console.warn(
+        `Ignored unknown option "${name}". The options are: ${Object.keys(defaults).join(', ')}.`
+      )
+    }
+  }
   const merged = /** @type {import('./typedefs.mjs').Options} */ (
     conditionalRightHandMerge(defaults, options)
   )
@@ -206,14 +213,21 @@ function mergeOptions(options, config = {}) {
 
 /**
  * Recursively traverse directories and return an array of all files that match any of the provided extensions.
+ * Links to missing files, and links back to a folder that contains them, are skipped.
  * @param {string} dir - Absolute path of directory to traverse.
  * @param {Array<string>} extensions - An array of valid extensions.
  * @param {Array<string>} [filesList] - An optional accumulator array of files.
+ * @param {Array<string>} [parents] - The real paths of the directories above this one.
  * @returns {Promise<Array<string>>} The array of matching file paths.
  */
-async function getFiles(dir, extensions, filesList = []) {
+async function getFiles(dir, extensions, filesList = [], parents = []) {
   const normalizedExtensions = extensions.map((ext) => ext.toLowerCase())
   try {
+    const realDir = await fs.promises.realpath(dir)
+    if (parents.includes(realDir)) {
+      console.warn(`Skipped ${dir}: it links back to a folder that contains it`)
+      return filesList
+    }
     const files = await fs.promises.readdir(dir)
     for (const file of files) {
       if (file.startsWith('.')) {
@@ -221,10 +235,19 @@ async function getFiles(dir, extensions, filesList = []) {
       }
 
       const filePath = path.join(dir, file)
-      const stat = await fs.promises.stat(filePath)
+      let stat
+      try {
+        stat = await fs.promises.stat(filePath)
+      } catch (error) {
+        console.warn(`Skipped ${filePath}: ${error.message}`)
+        continue
+      }
 
       if (stat.isDirectory()) {
-        await getFiles(filePath, normalizedExtensions, filesList)
+        await getFiles(filePath, normalizedExtensions, filesList, [
+          ...parents,
+          realDir
+        ])
       } else {
         const fileExtension = path.extname(filePath).toLowerCase()
         if (normalizedExtensions.includes(fileExtension)) {

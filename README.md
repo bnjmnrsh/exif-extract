@@ -20,6 +20,7 @@
     - [RELATED TAGS (MWG)](#related-tags-mwg)
   - [USAGE](#usage)
     - [Sample Implementation](#sample-implementation)
+    - [Using the output in Astro](#using-the-output-in-astro)
     - [Parallelism](#parallelism)
   - [TAGS/KEYS](#tagskeys)
     - [EXIF keys populated by Adobe Bridge](#exif-keys-populated-by-adobe-bridge)
@@ -39,7 +40,7 @@
 ## INSTALLATION
 
 ```bash
-    npm i -D bnjmnrsh/exif-extract#v0.2.0
+    npm i -D bnjmnrsh/exif-extract#v0.3.0
 ```
 
 We recommend pegging your install to a tag, as this will ensure any changes will not affect your output. Requires Node.js `>=22` (per `exiftool-vendored`).
@@ -198,11 +199,46 @@ extractMetadataToJsonFile({
   })
 ```
 
+### Using the output in Astro
+
+Every item in the output has a unique `id`, which is the file's path relative to `srcDir`, e.g. `garden/roses.jpg`. [Astro's `file()` loader](https://docs.astro.build/en/reference/content-loader-reference/#file-loader) needs one for each entry.
+
+Point the loader at the JSON file, and describe the tags you've asked for in the schema:
+
+```javascript
+// src/content.config.mjs
+import { defineCollection } from 'astro:content'
+import { file } from 'astro/loaders'
+import { z } from 'astro/zod'
+
+const media = defineCollection({
+  loader: file('src/data/media.json'),
+  schema: z.object({
+    SourceFile: z.string(),
+    Title: z.string().optional(),
+    Subject: z.union([z.string(), z.array(z.string())]).optional()
+  })
+})
+
+export const collections = { media }
+```
+
+Then use the collection in a page:
+
+```javascript
+import { getCollection, getEntry } from 'astro:content'
+
+const allMedia = await getCollection('media')
+const roses = await getEntry('media', 'garden/roses.jpg')
+```
+
+Tags that a file doesn't have are left out of the output, so make them `.optional()` or give them a [fallback value](#fallback-values).
+
 ### Parallelism
 
 Each call to `exif-extract` starts its own `exiftool-vendored` instance, so you can safely run several at once, for example one for each Astro collection. Within a call, multiple files are processed at the same time, throttled by the default settings of `exiftool-vendored`. `exif-extract` does not currently offer a direct way to change these settings.
 
-If some files can't be read, they're logged and left out of the results. If none of them can be read, `exif-extract` throws, and any existing JSON file is left as it was.
+If some files can't be read, they're logged and left out of the results. This includes empty files, links to missing files, and text files with a media extension, such as Git LFS placeholders. If none of them can be read, `exif-extract` throws, and any existing JSON file is left as it was.
 
 See [exiftool-vendored Performance](https://github.com/photostructure/exiftool-vendored.js?tab=readme-ov-file#performance) for details.
 
@@ -212,6 +248,8 @@ See [exiftool-vendored Performance](https://github.com/photostructure/exiftool-v
 
 This table documents the EXIF keys populated by Adobe Bridge's 'IPTC CORE' metadata fields as extracted using `exiftool-vendored`.
 EXIF tag names are [PascalCased](https://photostructure.github.io/exiftool-vendored.js/index.html#md:tags), while compound or prefixed tags must be set in quotes e.g. `'XMP-xmpRights:Marked'`.
+
+Use a prefix when the same tag exists in more than one group and you want a particular one, e.g. `'IPTC:City'` or `'XMP:City'`. The output uses the name exactly as you wrote it. Each file is read a second time if you ask for any prefixed tags.
 
 | ADOBE BRIDGE FIELD                   | EXIFTOOL KEYS (JPEG)                                                     | ASYMMETRICAL TAGS / RESULTS              |
 | ------------------------------------ | ------------------------------------------------------------------------ | ---------------------------------------- |
