@@ -89,7 +89,7 @@ function resolveOutputFilePath(
  *   - tagOptions: An array of EXIF tags to extract.
  *   - validExtensions: An array of valid media extensions.
  *   - useMWG: Look for a tag's value under its related names too.
- *   - cache: True to only read new and changed files, or the path of a cache file.
+ *   - cache: True to only read new and changed files, or a folder to keep the cache in.
  *   - maxProcs: How many copies of ExifTool to run at once.
  * @param {{ requireOutputPath?: boolean }} [config] - Validation configuration.
  * @returns {import('./typedefs.mjs').Options} The validated options object.
@@ -98,7 +98,7 @@ function resolveOutputFilePath(
  * @throws {Error} Throws an error if the tagOptions property is present but not an array.
  * @throws {Error} Throws an error if the validExtensions property is present but not an array.
  * @throws {Error} Throws an error if the useMWG property is present but not a boolean.
- * @throws {Error} Throws an error if the cache property is present but not a boolean or a path.
+ * @throws {Error} Throws an error if the cache property is present but not a boolean or a folder.
  * @throws {Error} Throws an error if the maxProcs property is present but not a whole number above 0.
  */
 function validateOptions(opts, { requireOutputPath = false } = {}) {
@@ -180,7 +180,19 @@ function validateOptions(opts, { requireOutputPath = false } = {}) {
     (typeof opts.cache !== 'string' || opts.cache.trim() === '')
   ) {
     throw new Error(
-      `cache must be true, false or a path. Received: ${JSON.stringify(opts.cache)}`
+      `cache must be true, false or a folder. Received: ${JSON.stringify(opts.cache)}`
+    )
+  }
+  if (
+    typeof opts.cache === 'string' &&
+    fs
+      .statSync(path.resolve(opts.rootDir, opts.cache), {
+        throwIfNoEntry: false
+      })
+      ?.isFile()
+  ) {
+    throw new Error(
+      `cache must be a folder, but this is a file: ${JSON.stringify(opts.cache)}`
     )
   }
   if (

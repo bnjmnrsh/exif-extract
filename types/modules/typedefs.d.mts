@@ -48,7 +48,7 @@ export type Options = {
      */
     useMWG?: boolean | undefined;
     /**
-     * - Set to true to only read new and changed files, or to a path (relative to rootDir, or absolute) to choose where the cache is kept (defaults to false).
+     * - Set to true to only read new and changed files, or to a folder (relative to rootDir, or absolute) to choose where the cache is kept (defaults to false).
      */
     cache?: string | boolean | undefined;
     /**
