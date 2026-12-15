@@ -42,7 +42,7 @@ Feature requests and bug reports welcome.
 ## INSTALLATION
 
 ```bash
-    npm i -D bnjmnrsh/exif-extract#v0.4.0
+    npm i -D bnjmnrsh/exif-extract#v0.3.0
 ```
 
 We recommend pegging your install to a tag, as this will ensure any changes will not affect your output. Requires Node.js `>=22` (per `exiftool-vendored`).
