@@ -24,27 +24,6 @@ function checkReadable(absFilePath, metadata) {
 }
 
 /**
- * Finds the value of a tag with a group prefix, such as 'XMP-xmpRights:Marked' or 'xmp:usageterms'.
- * As in ExifTool, upper and lower case are treated the same.
- * @param {string} tag - The tag, with one or more group names before it.
- * @param {Record<string, unknown>} groupedMetadata - Metadata with keys such as 'XMP:XMP-xmpRights:Marked'.
- * @returns {unknown} The value, or undefined if the file doesn't have it.
- */
-function findGroupedTag(tag, groupedMetadata) {
-  const groups = tag.toLowerCase().split(':')
-  const name = groups.pop()
-
-  const match = Object.keys(groupedMetadata).find((key) => {
-    const keyGroups = key.toLowerCase().split(':')
-    return (
-      keyGroups.pop() === name &&
-      groups.every((group) => keyGroups.includes(group))
-    )
-  })
-  return match && groupedMetadata[match]
-}
-
-/**
  * One tag that was asked for.
  * @typedef {{ tag: string, hasFallback: boolean, fallback?: unknown, write?: boolean }} TagRequest
  */
@@ -78,6 +57,35 @@ function listTags(tagOptions) {
 }
 
 /**
+ * Reads the tags that were asked for from a media file. Any that it doesn't have are left out.
+ * @param {string} absFilePath - The absolute path to the media file.
+ * @param {Array<string>} tags - The tags to read, or an empty array for all of them.
+ * @param {import('./typedefs.mjs').Run} run - The current run.
+ * @returns {Promise<Record<string, unknown>>} The tags and their values.
+ * @throws {Error} If the file can't be read.
+ */
+async function readTags(absFilePath, tags, run) {
+  console.log('Reading:', absFilePath)
+
+  const prefixedTags = tags.filter((tag) => tag.includes(':'))
+  /** @type {Record<string, unknown>} */
+  const metadata = {
+    ...(prefixedTags.length
+      ? await run.exifTool.readWithGroups(absFilePath, prefixedTags)
+      : await run.exifTool.read(absFilePath))
+  }
+  checkReadable(absFilePath, metadata)
+
+  return tags.length
+    ? Object.fromEntries(
+        tags
+          .filter((tag) => metadata[tag] !== undefined)
+          .map((tag) => [tag, metadata[tag]])
+      )
+    : metadata
+}
+
+/**
  * Filters the metadata object by gathering only the desired EXIF tags from an image's metadata.
  * @param {string} absFilePath - The absolute path to the media file.
  * @param {string} rootDir - The absolute path to the project directory.
@@ -90,32 +98,23 @@ async function gatherTags(absFilePath, rootDir, tagOptions, run) {
   const sourceFile = path.relative(rootDir, absFilePath)
 
   try {
-    console.log('Reading:', absFilePath)
-
-    /** @type {Record<string, unknown>} */
-    const metadata = { ...(await run.exifTool.read(absFilePath)) } // metadata object from media file
-    checkReadable(absFilePath, metadata)
+    const tags = listTags(tagOptions)
+    const read = () =>
+      readTags(
+        absFilePath,
+        tags.map(({ tag }) => tag),
+        run
+      )
+    const metadata = run.cache
+      ? await run.cache.getTags(absFilePath, sourceFile, read)
+      : await read()
 
     /** @type {Record<string, unknown>} */
     const filteredMetadata = {}
 
     if (tagOptions.length) {
-      const tags = listTags(tagOptions)
-
-      // Tags come back without their group, so if any were asked for with one, read the file again with groups.
-      // -a includes tags of the same name from different groups.
-      const groupedMetadata = tags.some(({ tag }) => tag.includes(':'))
-        ? {
-            ...(await run.exifTool.read(absFilePath, {
-              readArgs: ['-a', '-G0:1']
-            }))
-          }
-        : {}
-
       for (const { tag, hasFallback, fallback, write } of tags) {
-        const currentValue = tag.includes(':')
-          ? findGroupedTag(tag, groupedMetadata)
-          : metadata[tag]
+        const currentValue = metadata[tag]
         const isMissing =
           currentValue === undefined ||
           currentValue === null ||
@@ -196,4 +195,4 @@ async function processDirectories(
   return succeeded.map((result) => result.value)
 }
 
-export { gatherTags, processDirectories }
+export { gatherTags, listTags, processDirectories }

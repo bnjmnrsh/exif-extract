@@ -23,6 +23,9 @@ Feature requests and bug reports welcome.
     - [Using the output in Astro](#using-the-output-in-astro)
     - [Parallelism](#parallelism)
     - [Types](#types)
+  - [OPTIMIZATIONS](#optimizations)
+    - [Cache](#cache)
+    - [More than one processor](#more-than-one-processor)
   - [TAGS/KEYS](#tagskeys)
     - [EXIF keys populated by Adobe Bridge](#exif-keys-populated-by-adobe-bridge)
     - [Asymmetrical Tags \& Writing to Files](#asymmetrical-tags--writing-to-files)
@@ -69,6 +72,8 @@ Both methods accept the same base settings object, with `extractMetadataToJsonFi
 | `opt.outputPath<String>` ( `extractMetadataToJsonFile()` only ) | Relative (to `rootDir`) or absolute path to the output JSON file (e.g. `../src/content/media-archive.json`) or output directory (e.g. `../src/content/media-archive/`). |
 | `opt.fileName<String>` ( `extractMetadataToJsonFile()` only )   | Optional output JSON filename used when `outputPath` is a directory (defaults to `'metadata.json'`).                                                                    |
 | `opt.useMWG<Boolean>`                                           | Look for a tag's value under its related names too, e.g. `Artist` when you ask for `Creator` (defaults to `false`). See [Related tags](#related-tags-mwg).              |
+| `opt.cache<Boolean\|String>`                                    | Set to `true` to only read new and changed files, or to a path to choose where the cache is kept (defaults to `false`). See [Cache](#cache).                            |
+| `opt.maxProcs<Number>`                                          | How many copies of `exiftool` to run at once (defaults to a quarter of your processor's cores). See [More than one processor](#more-than-one-processor).                |
 
 ### FALLBACK VALUES
 
@@ -237,7 +242,9 @@ Tags that a file doesn't have are left out of the output, so make them `.optiona
 
 ### Parallelism
 
-Each call to `exif-extract` starts its own `exiftool-vendored` instance, so you can safely run several at once, for example one for each Astro collection. Within a call, multiple files are processed at the same time, throttled by the default settings of `exiftool-vendored`. `exif-extract` does not currently offer a direct way to change these settings.
+Each call to `exif-extract` starts its own `exiftool-vendored` instance, so you can safely run several at once, for example one for each Astro collection. Within a call, multiple files are processed at the same time, using as many copies of `exiftool` as a quarter of your processor's cores.
+
+If you have hundreds of files, see [Optimizations](#optimizations).
 
 If some files can't be read, they're logged and left out of the results. This includes empty files, links to missing files, and text files with a media extension, such as Git LFS placeholders. If none of them can be read, `exif-extract` throws, and any existing JSON file is left as it was.
 
@@ -274,6 +281,39 @@ To use an object as a fallback value in TypeScript, put it in `val`, e.g. `{ Cre
 | `TagOps`   | One entry of `tagOptions`                |
 | `Metadata` | One item in the results                  |
 
+## OPTIMIZATIONS
+
+Got hundreds of files? There are two ways to speed things up, and you can use both:
+
+```javascript
+extractMetadataToJsonFile({
+  rootDir,
+  srcDir,
+  outputPath,
+  tagOptions: ['Title', 'Creator'],
+  cache: true, // Only read new and changed files
+  maxProcs: 6 // Run up to 6 copies of exiftool at once
+})
+```
+
+As a guide, reading 794 photos on a Mac took 12 seconds, or 10 seconds with `maxProcs: 6`. Running it again with `cache: true` took less than a second.
+
+### Cache
+
+With `cache: true`, the first run reads every file and remembers what it found. After that, only new and changed files are read. The output is the same as without a cache.
+
+> **NOTE:** In some server environments, including many CI services, files may always look new to the system, because each build starts from a fresh copy of your project. The cache still works there, but every file will be read each time.
+
+The cache is kept in your project's `node_modules/.cache/exif-extract/` folder, with a separate file for each combination of folder and tags. To keep it somewhere else, set `cache` to a file path instead, e.g. `cache: '.cache/media.json'`. If you do, use a different file for each collection, and don't commit it, as it can contain any tag you've asked for.
+
+Every file is read again if you ask for different tags, change `useMWG`, or update `exif-extract`. Changing a fallback value doesn't cause this. To clear the cache, delete its folder.
+
+### More than one processor
+
+`exif-extract` runs several copies of `exiftool` at once: one for every four processor cores. If your computer or server has cores to spare, set `maxProcs` to a higher number to use more of them.
+
+Each copy uses more memory, and the gains soon level off, so try a few values. On a small server, or if you're running several extractions at once, a lower number may work better.
+
 ## TAGS/KEYS
 
 ### EXIF keys populated by Adobe Bridge
@@ -281,7 +321,7 @@ To use an object as a fallback value in TypeScript, put it in `val`, e.g. `{ Cre
 This table documents the EXIF keys populated by Adobe Bridge's 'IPTC CORE' metadata fields as extracted using `exiftool-vendored`.
 EXIF tag names are [PascalCased](https://photostructure.github.io/exiftool-vendored.js/index.html#md:tags), while compound or prefixed tags must be set in quotes e.g. `'XMP-xmpRights:Marked'`.
 
-Use a prefix when the same tag exists in more than one group and you want a particular one, e.g. `'IPTC:City'` or `'XMP:City'`. The output uses the name exactly as you wrote it. Each file is read a second time if you ask for any prefixed tags.
+Use a prefix when the same tag exists in more than one group and you want a particular one, e.g. `'IPTC:City'` or `'XMP:City'`. The output uses the name exactly as you wrote it.
 
 | ADOBE BRIDGE FIELD                   | EXIFTOOL KEYS (JPEG)                                                     | ASYMMETRICAL TAGS / RESULTS              |
 | ------------------------------------ | ------------------------------------------------------------------------ | ---------------------------------------- |

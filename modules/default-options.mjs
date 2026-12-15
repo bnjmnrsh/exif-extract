@@ -1,3 +1,5 @@
+import { DefaultMaxProcs } from 'exiftool-vendored'
+
 /**
  * Default options.
  * @type {import('./typedefs.mjs').Options}
@@ -9,5 +11,7 @@ export const defaults = {
   fileName: 'metadata.json',
   tagOptions: [],
   validExtensions: ['.jpg', '.jpeg'],
-  useMWG: false
+  useMWG: false,
+  cache: false,
+  maxProcs: DefaultMaxProcs
 }

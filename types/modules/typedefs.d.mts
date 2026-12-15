@@ -47,6 +47,14 @@ export type Options = {
      * - Look for a tag's value under its related names too (defaults to false).
      */
     useMWG?: boolean | undefined;
+    /**
+     * - Set to true to only read new and changed files, or to a path (relative to rootDir, or absolute) to choose where the cache is kept (defaults to false).
+     */
+    cache?: string | boolean | undefined;
+    /**
+     * - How many copies of ExifTool to run at once (defaults to a quarter of your processor's cores).
+     */
+    maxProcs?: number | undefined;
 };
 /**
  * The metadata from one media file. Other than these three, the keys are the tags you asked for.
@@ -70,6 +78,10 @@ export type Run = {
      * - The run's own ExifTool instance.
      */
     exifTool: any;
+    /**
+     * - The run's cache, if it has one.
+     */
+    cache?: any;
     /**
      * - Missing tags found so far.
      */
