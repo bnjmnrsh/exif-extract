@@ -47,9 +47,16 @@ import { processDirectories } from './modules/logic.mjs'
  */
 
 /**
+ * Types for use in your own code, e.g. `import type { Options } from 'exif-extract'`.
+ * @typedef {import('./modules/typedefs.mjs').Options} Options
+ * @typedef {import('./modules/typedefs.mjs').TagOps} TagOps
+ * @typedef {import('./modules/typedefs.mjs').Metadata} Metadata
+ */
+
+/**
  * Extract metadata from media files, with a list of any missing tags.
- * @param {import('./modules/typedefs.mjs').Options} options - Merged and validated options.
- * @returns {Promise<{ metadata: Array<Record<string, unknown>>, missingTags: import('./modules/typedefs.mjs').MissingTags }>} The metadata and missing tags.
+ * @param {Required<Options>} options - Merged and validated options.
+ * @returns {Promise<{ metadata: Array<Metadata>, missingTags: import('./modules/typedefs.mjs').MissingTags }>} The metadata and missing tags.
  */
 async function runExtraction({
   rootDir,
@@ -58,6 +65,7 @@ async function runExtraction({
   validExtensions,
   useMWG
 }) {
+  /** @type {import('./modules/typedefs.mjs').Run} */
   const run = { exifTool: createExifTool({ useMWG }), missingTags: {} }
 
   try {
@@ -83,14 +91,14 @@ async function runExtraction({
 
 /**
  * Extract metadata from media files in a directory and return it as an array of objects.
- * @param {import('./modules/typedefs.mjs').Options} opts - An options object containing the following properties:
+ * @param {Options} opts - An options object containing the following properties:
  *   - rootDir: The absolute path to the project directory.
  *   - srcDir: Relative (to rootDir) or absolute path of directory to traverse.
  *   - outputPath: Optional relative or absolute path to write JSON output.
  *   - tagOptions: An array of EXIF tags to extract.
  *   - validExtensions: An array of valid media extensions.
  *   - useMWG: Look for a tag's value under its related names too (defaults to false).
- * @returns {Promise<Array<Record<string, unknown>>>} A Promise that resolves to an array of extracted metadata objects.
+ * @returns {Promise<Array<Metadata>>} A Promise that resolves to an array of extracted metadata objects.
  * @throws {Error} If the provided options are not valid.
  * @throws {Error} If there is an error extracting metadata.
  */
@@ -107,7 +115,7 @@ async function extractMetadata(opts) {
 
 /**
  * Extract metadata from media files in a directory and save it to a JSON file.
- * @param {import('./modules/typedefs.mjs').Options} opts - An options object containing the following properties:
+ * @param {Options} opts - An options object containing the following properties:
  *   - rootDir: The absolute path to the project directory.
  *   - srcDir: Relative (to rootDir) or absolute path of directory to traverse.
  *   - outputPath: A relative or absolute path to write JSON output, with filename (or a directory path).
@@ -115,7 +123,7 @@ async function extractMetadata(opts) {
  *   - tagOptions: An array of EXIF tags to extract.
  *   - validExtensions: An array of valid media extensions.
  *   - useMWG: Look for a tag's value under its related names too (defaults to false).
- * @returns {Promise<Array<Record<string, unknown>>>} A Promise that resolves to the extracted metadata array.
+ * @returns {Promise<Array<Metadata>>} A Promise that resolves to the extracted metadata array.
  */
 async function extractMetadataToJsonFile(opts) {
   if (!isObject(opts)) {

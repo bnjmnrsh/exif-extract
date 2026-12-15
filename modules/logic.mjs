@@ -1,5 +1,5 @@
 import path from 'path'
-import { getFiles, isObject, logMissingTag } from './helpers.mjs'
+import { getFiles, isObject, logMissingTag, toError } from './helpers.mjs'
 
 // File types that are never plain text
 const MEDIA_EXTENSION =
@@ -45,12 +45,45 @@ function findGroupedTag(tag, groupedMetadata) {
 }
 
 /**
+ * One tag that was asked for.
+ * @typedef {{ tag: string, hasFallback: boolean, fallback?: unknown, write?: boolean }} TagRequest
+ */
+
+/**
+ * Lists every tag that was asked for, with its fallback value if it has one.
+ * @param {Array<import('./typedefs.mjs').TagOps>} tagOptions - The tags to extract.
+ * @returns {Array<TagRequest>} One item for each tag.
+ */
+function listTags(tagOptions) {
+  /** @type {Array<TagRequest>} */
+  const tags = []
+
+  for (const entry of tagOptions) {
+    if (typeof entry === 'string') {
+      tags.push({ tag: entry, hasFallback: false })
+      continue
+    }
+    for (const [tag, value] of Object.entries(entry)) {
+      if (isObject(value) && Object.hasOwn(value, 'val')) {
+        // A `{ val, write }` descriptor
+        const { val: fallback, write } = value
+        tags.push({ tag, hasFallback: true, fallback, write: Boolean(write) })
+      } else {
+        // A direct fallback value (e.g. { Credit: 'Eddie Adams' })
+        tags.push({ tag, hasFallback: true, fallback: value })
+      }
+    }
+  }
+  return tags
+}
+
+/**
  * Filters the metadata object by gathering only the desired EXIF tags from an image's metadata.
  * @param {string} absFilePath - The absolute path to the media file.
  * @param {string} rootDir - The absolute path to the project directory.
  * @param {Array<import('./typedefs.mjs').TagOps>} tagOptions - The EXIF tags to filter.
  * @param {import('./typedefs.mjs').Run} run - The current run.
- * @returns {Promise<Record<string, unknown>>} The filtered metadata object.
+ * @returns {Promise<{ SourceFile: string, Directory: string, [tag: string]: unknown }>} The filtered metadata object.
  * @throws {Error} If there is an error reading the metadata.
  */
 async function gatherTags(absFilePath, rootDir, tagOptions, run) {
@@ -59,34 +92,27 @@ async function gatherTags(absFilePath, rootDir, tagOptions, run) {
   try {
     console.log('Reading:', absFilePath)
 
-    const metadata = await run.exifTool.read(absFilePath) // metadata object from media file
+    /** @type {Record<string, unknown>} */
+    const metadata = { ...(await run.exifTool.read(absFilePath)) } // metadata object from media file
     checkReadable(absFilePath, metadata)
-    let filteredMetadata = {}
 
-    // An object may hold several tags, so list each one separately
-    const entries = tagOptions.flatMap((entry) =>
-      isObject(entry)
-        ? Object.entries(entry).map(([tag, value]) => ({ [tag]: value }))
-        : entry
-    )
+    /** @type {Record<string, unknown>} */
+    const filteredMetadata = {}
 
     if (tagOptions.length) {
-      const getTag = (entry) =>
-        typeof entry === 'string' ? entry : Object.keys(entry)[0]
+      const tags = listTags(tagOptions)
 
       // Tags come back without their group, so if any were asked for with one, read the file again with groups.
       // -a includes tags of the same name from different groups.
-      const groupedMetadata = entries.some((e) => getTag(e).includes(':'))
-        ? await run.exifTool.read(absFilePath, { readArgs: ['-a', '-G0:1'] })
+      const groupedMetadata = tags.some(({ tag }) => tag.includes(':'))
+        ? {
+            ...(await run.exifTool.read(absFilePath, {
+              readArgs: ['-a', '-G0:1']
+            }))
+          }
         : {}
 
-      for (const entry of entries) {
-        const tag = getTag(entry)
-        const entryValue = isObject(entry) ? entry[tag] : undefined
-        const hasValProp =
-          isObject(entryValue) && Object.hasOwn(entryValue, 'val')
-        const val = hasValProp ? entryValue.val : entryValue
-
+      for (const { tag, hasFallback, fallback, write } of tags) {
         const currentValue = tag.includes(':')
           ? findGroupedTag(tag, groupedMetadata)
           : metadata[tag]
@@ -95,35 +121,28 @@ async function gatherTags(absFilePath, rootDir, tagOptions, run) {
           currentValue === null ||
           String(currentValue).trim() === '' // also matches [] and ['']
 
-        if (isMissing) {
-          if (isObject(entry) && !hasValProp) {
-            // Entry is an object with a direct fallback value (e.g. { Credit: 'Eddie Adams' })
-            filteredMetadata[tag] = entryValue
-          } else if (isObject(entry) && hasValProp) {
-            // Entry is an object with a `{ val, write }` descriptor
-            filteredMetadata[tag] = val
-
-            if (entryValue.write) {
-              // await writeTagToFile(absFilePath, tag, val, run.exifTool)
-              logMissingTag(run.missingTags, sourceFile, tag, val)
-            }
-          }
-        } else {
+        if (!isMissing) {
           filteredMetadata[tag] = currentValue
+        } else if (hasFallback) {
+          filteredMetadata[tag] = fallback
+
+          if (write) {
+            // await writeTagToFile(absFilePath, tag, fallback, run.exifTool)
+            logMissingTag(run.missingTags, sourceFile, tag, fallback)
+          }
         }
       }
     } else {
       // No filter passed, so return all metadata.
-      filteredMetadata = { ...metadata }
+      Object.assign(filteredMetadata, metadata)
     }
-    filteredMetadata.SourceFile = sourceFile
-    filteredMetadata.Directory = path.relative(
-      rootDir,
-      path.dirname(absFilePath)
-    )
-    return filteredMetadata
+    return {
+      ...filteredMetadata,
+      SourceFile: sourceFile,
+      Directory: path.relative(rootDir, path.dirname(absFilePath))
+    }
   } catch (error) {
-    console.warn(`Skipped ${absFilePath}: ${error.message}`)
+    console.warn(`Skipped ${absFilePath}: ${toError(error).message}`)
     throw new Error(`Error reading metadata for ${absFilePath}`, {
       cause: error
     })
@@ -137,7 +156,7 @@ async function gatherTags(absFilePath, rootDir, tagOptions, run) {
  * @param {Array<import('./typedefs.mjs').TagOps>} tagOptions - EXIF tags to extract.
  * @param {Array<string>} allowedMediaFileExtensions - Allowed file extensions.
  * @param {import('./typedefs.mjs').Run} run - The current run.
- * @returns {Promise<Array<Record<string, unknown>>>} Array of objects with EXIF metadata from each media file.
+ * @returns {Promise<Array<import('./typedefs.mjs').Metadata>>} Array of objects with EXIF metadata from each media file.
  * @throws {Error} If there are no media files, or none of them can be read.
  */
 async function processDirectories(
@@ -161,16 +180,18 @@ async function processDirectories(
   const succeeded = metadataList.filter(
     (result) => result.status === 'fulfilled'
   )
-  const failed = files.length - succeeded.length
+  const failures = metadataList.filter((result) => result.status === 'rejected')
 
   // Don't hand back an empty list, it could replace a good JSON file
   if (succeeded.length === 0) {
     throw new Error(`None of the media files in ${dir} could be read`, {
-      cause: metadataList[0].reason
+      cause: failures[0].reason
     })
   }
-  if (failed > 0) {
-    console.error(`${failed} of ${files.length} files could not be read.`)
+  if (failures.length > 0) {
+    console.error(
+      `${failures.length} of ${files.length} files could not be read.`
+    )
   }
   return succeeded.map((result) => result.value)
 }

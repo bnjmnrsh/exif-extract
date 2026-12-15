@@ -6,7 +6,7 @@ import tseslint from 'typescript-eslint'
 
 export default [
   {
-    ignores: ['**/node_modules/**', '.prettierrc.cjs']
+    ignores: ['**/node_modules/**', '.prettierrc.cjs', 'types/**']
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,

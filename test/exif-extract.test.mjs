@@ -366,6 +366,16 @@ describe('exif-extract', () => {
     assert.equal(tags.Source, 'b')
   })
 
+  it('uses the default for options set to undefined', async () => {
+    const [tags] = await extractMetadata({
+      rootDir: tmpRoot,
+      srcDir: 'media',
+      tagOptions: undefined,
+      validExtensions: undefined
+    })
+    assert.equal(tags.FileName, 'sample.jpg')
+  })
+
   it('warns about unknown options', async (t) => {
     const warn = t.mock.method(console, 'warn', () => {})
     await extractMetadata({

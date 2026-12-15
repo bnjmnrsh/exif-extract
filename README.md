@@ -22,6 +22,7 @@
     - [Sample Implementation](#sample-implementation)
     - [Using the output in Astro](#using-the-output-in-astro)
     - [Parallelism](#parallelism)
+    - [Types](#types)
   - [TAGS/KEYS](#tagskeys)
     - [EXIF keys populated by Adobe Bridge](#exif-keys-populated-by-adobe-bridge)
     - [Asymmetrical Tags \& Writing to Files](#asymmetrical-tags--writing-to-files)
@@ -241,6 +242,37 @@ Each call to `exif-extract` starts its own `exiftool-vendored` instance, so you 
 If some files can't be read, they're logged and left out of the results. This includes empty files, links to missing files, and text files with a media extension, such as Git LFS placeholders. If none of them can be read, `exif-extract` throws, and any existing JSON file is left as it was.
 
 See [exiftool-vendored Performance](https://github.com/photostructure/exiftool-vendored.js?tab=readme-ov-file#performance) for details.
+
+### Types
+
+`exif-extract` is written in JavaScript, and comes with types for TypeScript. Editors such as VS Code also use them to suggest options in plain JavaScript.
+
+```typescript
+import { extractMetadata } from 'exif-extract'
+import type { Options } from 'exif-extract'
+
+const options: Options = {
+  rootDir: import.meta.dirname,
+  srcDir: '../src/media',
+  tagOptions: ['Title', { Credit: 'Eddie Adams' }]
+}
+
+const [first] = await extractMetadata(options)
+
+if (typeof first.Title === 'string') {
+  console.log(first.id, first.Title.toUpperCase())
+}
+```
+
+`id`, `SourceFile` and `Directory` are always strings. Every other tag is `unknown`, because its value depends on the file, so check it before you use it. In Astro, [your schema](#using-the-output-in-astro) does this for you.
+
+To use an object as a fallback value in TypeScript, put it in `val`, e.g. `{ CreatorContactInfo: { val: { CiUrlWork: 'https://example.com' } } }`.
+
+| Type       | What it describes                        |
+| ---------- | ---------------------------------------- |
+| `Options`  | Everything you can pass to either method |
+| `TagOps`   | One entry of `tagOptions`                |
+| `Metadata` | One item in the results                  |
 
 ## TAGS/KEYS
 

@@ -1,0 +1,36 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install modules
+        run: npm ci
+
+      # Formatting, code, comments and types
+      - name: Lint
+        run: npm run lint
+
+      - name: Test
+        run: npm test
+
+      # The types are committed, as installs from GitHub don't run the build
+      - name: Check that the types are up to date
+        run: |
+          npm run build
+          git add --intent-to-add types
+          git diff --exit-code types
