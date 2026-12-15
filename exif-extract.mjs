@@ -1,6 +1,6 @@
 import fs from 'fs'
 import path from 'path'
-import { Cache } from './modules/cache.mjs'
+import { Cache, defaultCachePath } from './modules/cache.mjs'
 import { createExifTool } from './modules/exiftool-instance.mjs'
 import {
   isObject,
@@ -65,22 +65,28 @@ async function runExtraction({
   tagOptions,
   validExtensions,
   useMWG,
-  cachePath,
+  cache,
   maxProcs
 }) {
-  const cache = cachePath
-    ? new Cache(path.resolve(rootDir, cachePath), {
-        rootDir: path.resolve(rootDir),
-        tags: listTags(tagOptions).map(({ tag }) => tag),
-        useMWG
-      })
-    : undefined
+  const settings = {
+    rootDir: path.resolve(rootDir),
+    tags: listTags(tagOptions).map(({ tag }) => tag),
+    useMWG
+  }
+  const cachePath =
+    cache === true
+      ? defaultCachePath(settings.rootDir, [
+          path.resolve(rootDir, srcDir),
+          validExtensions,
+          settings
+        ])
+      : cache && path.resolve(rootDir, cache)
 
   /** @type {import('./modules/typedefs.mjs').Run} */
   const run = {
     exifTool: createExifTool({ useMWG, maxProcs }),
     missingTags: {},
-    cache
+    cache: cachePath ? new Cache(cachePath, settings) : undefined
   }
 
   try {
@@ -91,9 +97,9 @@ async function runExtraction({
       validExtensions,
       run
     )
-    if (cache) {
-      await cache.save()
-      console.log(`${cache.hits} unchanged files came from the cache.`)
+    if (run.cache) {
+      await run.cache.save()
+      console.log(`${run.cache.hits} unchanged files came from the cache.`)
     }
     console.log('Metadata extracted.')
     if (Object.keys(run.missingTags).length > 0) {
@@ -117,7 +123,7 @@ async function runExtraction({
  *   - tagOptions: An array of EXIF tags to extract.
  *   - validExtensions: An array of valid media extensions.
  *   - useMWG: Look for a tag's value under its related names too (defaults to false).
- *   - cachePath: Relative (to rootDir) or absolute path of a cache file, so that only new and changed files are read.
+ *   - cache: True to only read new and changed files, or the path of a cache file (defaults to false).
  *   - maxProcs: How many copies of ExifTool to run at once.
  * @returns {Promise<Array<Metadata>>} A Promise that resolves to an array of extracted metadata objects.
  * @throws {Error} If the provided options are not valid.
@@ -144,7 +150,7 @@ async function extractMetadata(opts) {
  *   - tagOptions: An array of EXIF tags to extract.
  *   - validExtensions: An array of valid media extensions.
  *   - useMWG: Look for a tag's value under its related names too (defaults to false).
- *   - cachePath: Relative (to rootDir) or absolute path of a cache file, so that only new and changed files are read.
+ *   - cache: True to only read new and changed files, or the path of a cache file (defaults to false).
  *   - maxProcs: How many copies of ExifTool to run at once.
  * @returns {Promise<Array<Metadata>>} A Promise that resolves to the extracted metadata array.
  */

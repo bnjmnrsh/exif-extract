@@ -48,9 +48,9 @@ export type Options = {
      */
     useMWG?: boolean | undefined;
     /**
-     * - Relative (to rootDir) or absolute path of a cache file, so that only new and changed files are read (defaults to no cache).
+     * - Set to true to only read new and changed files, or to a path (relative to rootDir, or absolute) to choose where the cache is kept (defaults to false).
      */
-    cachePath?: string | undefined;
+    cache?: string | boolean | undefined;
     /**
      * - How many copies of ExifTool to run at once (defaults to a quarter of your processor's cores).
      */

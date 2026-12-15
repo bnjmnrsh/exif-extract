@@ -12,6 +12,6 @@ export const defaults = {
   tagOptions: [],
   validExtensions: ['.jpg', '.jpeg'],
   useMWG: false,
-  cachePath: '',
+  cache: false,
   maxProcs: DefaultMaxProcs
 }

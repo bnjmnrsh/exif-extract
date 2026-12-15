@@ -11,6 +11,38 @@ const require = createRequire(import.meta.url)
 const CACHE_TYPE = 'exif-extract cache'
 
 /**
+ * Makes a short, unique name from any values.
+ * @param {Array<unknown>} values - The values.
+ * @returns {string} The name.
+ */
+function hash(values) {
+  return createHash('sha256').update(JSON.stringify(values)).digest('hex')
+}
+
+/**
+ * Finds where to keep the cache if no path is given: in the node_modules folder of the project that rootDir is in.
+ * @param {string} rootDir - The absolute path to the project directory, or a folder inside it.
+ * @param {Array<unknown>} identity - What makes this run different from others, so that each has its own file.
+ * @returns {string} The absolute path of the cache file.
+ */
+export function defaultCachePath(rootDir, identity) {
+  let project = rootDir
+  while (!fs.existsSync(path.join(project, 'package.json'))) {
+    const parent = path.dirname(project)
+    if (parent === project) {
+      project = rootDir // There's no package.json, so use rootDir
+      break
+    }
+    project = parent
+  }
+  return path.join(
+    project,
+    'node_modules/.cache/exif-extract',
+    `${hash([rootDir, ...identity]).slice(0, 16)}.json`
+  )
+}
+
+/**
  * The tags read from one media file, and the file's details at the time.
  * @typedef {{ size: number, mtimeMs: number, ctimeMs: number, tags: Record<string, unknown> }} CacheEntry
  */
@@ -36,16 +68,12 @@ export class Cache {
    */
   constructor(filePath, settings) {
     this.#filePath = filePath
-    this.#key = createHash('sha256')
-      .update(
-        JSON.stringify([
-          settings,
-          require('../package.json').version,
-          require('exiftool-vendored/package.json').version,
-          Intl.DateTimeFormat().resolvedOptions().timeZone // File dates use the local time zone
-        ])
-      )
-      .digest('hex')
+    this.#key = hash([
+      settings,
+      require('../package.json').version,
+      require('exiftool-vendored/package.json').version,
+      Intl.DateTimeFormat().resolvedOptions().timeZone // File dates use the local time zone
+    ])
 
     if (!fs.existsSync(filePath)) {
       return
@@ -56,13 +84,13 @@ export class Cache {
       saved = parseJSON(fs.readFileSync(filePath, 'utf8'))
     } catch (error) {
       throw new Error(
-        `cachePath can't be read. If it's a damaged cache, delete it: ${filePath}`,
+        `The cache can't be read. If it's a damaged cache, delete it: ${filePath}`,
         { cause: error }
       )
     }
     if (saved?.type !== CACHE_TYPE) {
       throw new Error(
-        `cachePath is an existing file that isn't a cache, so it won't be replaced: ${filePath}`
+        `The cache path is an existing file that isn't a cache, so it won't be replaced: ${filePath}`
       )
     }
     if (saved.key === this.#key && isObject(saved.files)) {

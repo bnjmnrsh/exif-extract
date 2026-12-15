@@ -443,12 +443,14 @@ describe('exif-extract', () => {
     assert.deepEqual(rest, plain)
   })
 
-  it('checks cachePath and maxProcs', () => {
+  it('checks cache and maxProcs', () => {
     const base = { rootDir: tmpRoot, srcDir: 'media' }
-    assert.throws(
-      () => validateOptions({ ...base, cachePath: true }),
-      /cachePath must be a string.*true/
-    )
+    for (const cache of ['', 1, null]) {
+      assert.throws(
+        () => validateOptions({ ...base, cache }),
+        /cache must be true, false or a path/
+      )
+    }
     for (const maxProcs of [0, 1.5, '4']) {
       assert.throws(
         () => validateOptions({ ...base, maxProcs }),
@@ -492,7 +494,7 @@ describe('exif-extract', () => {
         rootDir: dir,
         srcDir: '.',
         tagOptions,
-        cachePath: 'new/folder/cache.json'
+        cache: 'new/folder/cache.json'
       }
       await write('a.jpg', {
         Title: 'One',
@@ -532,7 +534,7 @@ describe('exif-extract', () => {
         third.results.map((r) => r.Title),
         ['New', 'Three']
       )
-      const cache = fs.readFileSync(path.join(dir, options.cachePath), 'utf8')
+      const cache = fs.readFileSync(path.join(dir, options.cache), 'utf8')
       assert.deepEqual(Object.keys(JSON.parse(cache).files).sort(), [
         'b.jpg',
         'c.jpg'
@@ -565,13 +567,39 @@ describe('exif-extract', () => {
       }
     })
 
+    it("keeps each collection's cache in the project's node_modules folder", async (t) => {
+      // rootDir is often a folder inside the project
+      const rootDir = path.join(dir, 'scripts')
+      fs.mkdirSync(rootDir)
+      fs.writeFileSync(path.join(dir, 'package.json'), '{}')
+      const one = { rootDir, srcDir: '..', cache: true }
+      const two = { ...one, tagOptions: ['FileName'] }
+
+      for (const expected of [2, 0]) {
+        assert.equal((await run(t, one)).read.length, expected)
+        assert.equal((await run(t, two)).read.length, expected)
+      }
+      const folder = path.join(dir, 'node_modules/.cache/exif-extract')
+      assert.equal(fs.readdirSync(folder).length, 2)
+      assert.deepEqual(fs.readdirSync(rootDir), [])
+    })
+
+    it('leaves nothing behind unless it is turned on', async (t) => {
+      fs.writeFileSync(path.join(dir, 'package.json'), '{}')
+      const before = fs.readdirSync(dir, { recursive: true })
+      for (const cache of [false, undefined]) {
+        assert.equal((await run(t, { cache })).read.length, 2)
+      }
+      assert.deepEqual(fs.readdirSync(dir, { recursive: true }), before)
+    })
+
     it("never replaces a file that isn't a cache", async () => {
       const file = path.join(dir, 'important.json')
       for (const content of ['{"name":"important"}', 'not JSON', 'null']) {
         fs.writeFileSync(file, content)
         await assert.rejects(
-          extractMetadata({ ...options, cachePath: 'important.json' }),
-          /cachePath/
+          extractMetadata({ ...options, cache: 'important.json' }),
+          /cache/
         )
         assert.equal(fs.readFileSync(file, 'utf8'), content)
       }
@@ -580,7 +608,7 @@ describe('exif-extract', () => {
     it("still returns the results if the cache can't be saved", async (t) => {
       const warn = t.mock.method(console, 'warn', () => {})
       fs.writeFileSync(path.join(dir, 'file'), '')
-      const { results } = await run(t, { cachePath: 'file/cache.json' })
+      const { results } = await run(t, { cache: 'file/cache.json' })
       assert.equal(results.length, 2)
       assert.match(warn.mock.calls[0].arguments[0], /The cache wasn't saved/)
     })
