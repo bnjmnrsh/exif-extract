@@ -79,12 +79,14 @@ function resolveOutputFilePath(
  *   - fileName: Optional filename when outputPath is a directory.
  *   - tagOptions: An array of EXIF tags to extract.
  *   - validExtensions: An array of valid media extensions.
+ *   - useMWG: Look for a tag's value under its related names too.
  * @param {{ requireOutputPath?: boolean }} [config] - Validation configuration.
  * @returns {import('./typedefs.mjs').Options} The validated options object.
  * @throws {Error} Throws an error if the options object is missing or not an object.
  * @throws {Error} Throws an error if required path properties are missing or invalid.
  * @throws {Error} Throws an error if the tagOptions property is present but not an array.
  * @throws {Error} Throws an error if the validExtensions property is present but not an array.
+ * @throws {Error} Throws an error if the useMWG property is present but not a boolean.
  */
 function validateOptions(opts, { requireOutputPath = false } = {}) {
   if (!isObject(opts)) {
@@ -152,6 +154,11 @@ function validateOptions(opts, { requireOutputPath = false } = {}) {
       `validExtensions must be an array. Received: ${JSON.stringify(
         opts.validExtensions
       )}`
+    )
+  }
+  if (opts.useMWG !== undefined && typeof opts.useMWG !== 'boolean') {
+    throw new Error(
+      `useMWG must be true or false. Received: ${JSON.stringify(opts.useMWG)}`
     )
   }
 

@@ -67,6 +67,11 @@ describe('exif-extract', () => {
         }),
       /tagOptions must be an array.*not-an-array/
     )
+    assert.throws(
+      () =>
+        validateOptions({ rootDir: tmpRoot, srcDir: 'media', useMWG: 'false' }),
+      /useMWG must be true or false.*"false"/
+    )
 
     const valid = validateOptions({ rootDir: tmpRoot, srcDir: 'media' })
     assert.equal(valid.rootDir, tmpRoot)
@@ -245,6 +250,56 @@ describe('exif-extract', () => {
     assert.equal(tags.CreatorWorkURL, 'https://example.com')
     assert.equal(tags.CreatorContactInfo.CiUrlWork, 'https://example.com')
     assert.equal(tags.Rating, 0) // 0 is a value, so no fallback
+  })
+
+  it('only looks for values under related tags when useMWG is true', async () => {
+    const dir = path.join(tmpRoot, 'related')
+    const exifTool = createExifTool()
+    const files = {
+      'a-related.jpg': {
+        'EXIF:Artist': 'Ann',
+        'IPTC:Caption-Abstract': 'A caption',
+        'XMP-dc:Subject': ['one', 'two']
+      },
+      'b-conflict.jpg': {
+        'EXIF:ImageDescription': 'SONY DSC',
+        'XMP-dc:Description': 'A caption'
+      }
+    }
+    fs.mkdirSync(dir)
+    for (const [name, tags] of Object.entries(files)) {
+      fs.writeFileSync(path.join(dir, name), TINY_JPEG)
+      await exifTool.write(path.join(dir, name), tags, {
+        writeArgs: ['-overwrite_original']
+      })
+    }
+    await exifTool.end()
+
+    const run = async (options) => {
+      const results = await extractMetadata({
+        rootDir: tmpRoot,
+        srcDir: dir,
+        tagOptions: [
+          { Creator: 'Fallback' },
+          { Description: 'Fallback' },
+          { Keywords: 'Fallback' }
+        ],
+        ...options
+      })
+      return results.map((r) => [r.Creator, r.Description, r.Keywords])
+    }
+    const asInFile = [
+      ['Fallback', 'Fallback', 'Fallback'],
+      ['Fallback', 'A caption', 'Fallback']
+    ]
+
+    assert.deepEqual(await run({}), asInFile)
+    assert.deepEqual(await run({ useMWG: undefined }), asInFile)
+    assert.deepEqual(await run({ useMWG: false }), asInFile)
+    assert.deepEqual(await run({ useMWG: true }), [
+      ['Ann', 'A caption', ['one', 'two']],
+      ['Fallback', 'SONY DSC', 'Fallback'] // EXIF comes first
+    ])
   })
 
   describe('with a stand-in ExifTool', () => {

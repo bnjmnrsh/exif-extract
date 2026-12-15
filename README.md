@@ -17,6 +17,7 @@
   - [OPTIONS](#options)
     - [FALLBACK VALUES](#fallback-values)
     - [WRITING VALUES BACK TO FILE](#writing-values-back-to-file)
+    - [RELATED TAGS (MWG)](#related-tags-mwg)
   - [USAGE](#usage)
     - [Sample Implementation](#sample-implementation)
     - [Parallelism](#parallelism)
@@ -38,7 +39,7 @@
 ## INSTALLATION
 
 ```bash
-    npm i -D bnjmnrsh/exif-extract#v0.1.0
+    npm i -D bnjmnrsh/exif-extract#v0.2.0
 ```
 
 We recommend pegging your install to a tag, as this will ensure any changes will not affect your output. Requires Node.js `>=22` (per `exiftool-vendored`).
@@ -65,6 +66,7 @@ Both methods accept the same base settings object, with `extractMetadataToJsonFi
 | `opt.tagOptions<Array.<String\|Object>>`                        | An array of EXIF tags to extract from the media files. If an empty array is provided (default), all available metadata will be extracted.                               |
 | `opt.outputPath<String>` ( `extractMetadataToJsonFile()` only ) | Relative (to `rootDir`) or absolute path to the output JSON file (e.g. `../src/content/media-archive.json`) or output directory (e.g. `../src/content/media-archive/`). |
 | `opt.fileName<String>` ( `extractMetadataToJsonFile()` only )   | Optional output JSON filename used when `outputPath` is a directory (defaults to `'metadata.json'`).                                                                    |
+| `opt.useMWG<Boolean>`                                           | Look for a tag's value under its related names too, e.g. `Artist` when you ask for `Creator` (defaults to `false`). See [Related tags](#related-tags-mwg).              |
 
 ### FALLBACK VALUES
 
@@ -98,6 +100,35 @@ const tagOptions = [
 ```
 
 **NOTE:** Key values are typically, but not always, strings. Additionally, not all tags are writable. See [`exiftool` tag documentation](https://exiftool.org/TagNames/index.html) for complete details.
+
+### RELATED TAGS (MWG)
+
+The same information can be stored under several names. A photographer's name, for example, may be in `Creator`, `Artist` or `By-line`, depending on the software that wrote it. By default, `exif-extract` only looks at the tag you ask for. If `Creator` is empty you get your fallback value, even when the name is there in `Artist`.
+
+Set `useMWG` to `true` to look for the value under its related names before using your fallback:
+
+```javascript
+extractMetadata({
+  rootDir,
+  srcDir,
+  tagOptions: [{ Creator: 'Unknown' }, 'Description', 'Keywords'],
+  useMWG: true
+})
+```
+
+| If the file only has | and you ask for | `useMWG: false`     | `useMWG: true`   |
+| -------------------- | --------------- | ------------------- | ---------------- |
+| `Artist`             | `Creator`       | your fallback value | the artist       |
+| `Caption-Abstract`   | `Description`   | your fallback value | the caption      |
+| `Subject`            | `Keywords`      | your fallback value | the subject list |
+
+It also covers `Copyright`, `City`, `State`, `Country`, `Location` and dates. The choice between tags follows the Metadata Working Group (MWG) guidelines; see [`exiftool`'s MWG documentation](https://exiftool.org/TagNames/MWG.html) for the full list.
+
+Check your output before turning it on for an existing project:
+
+- **EXIF values come first.** If a camera has filled in `ImageDescription` with something like "SONY DSC", you'll get that as the `Description`, even if you've written your own caption in Adobe Bridge.
+- **`Creator` may be a string or an array.** A single name that comes from `Artist` is returned as `'Ann'` instead of `['Ann']`. If you're using an Astro schema, allow for both.
+- **Dates may be more precise.** `DateTimeOriginal`, `CreateDate` and `ModifyDate` can gain fractions of a second and a time zone.
 
 ## USAGE
 

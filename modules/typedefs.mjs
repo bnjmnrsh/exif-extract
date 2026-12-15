@@ -15,6 +15,7 @@
  * @property {string} [fileName] - The name of the output file with extension (used when outputPath is a directory).
  * @property {Array<TagOps>} [tagOptions] - An array of EXIF tags to extract.
  * @property {Array<string>} [validExtensions] - An array of valid media extensions.
+ * @property {boolean} [useMWG] - Look for a tag's value under its related names too (defaults to false).
  */
 
 /**
