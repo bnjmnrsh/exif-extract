@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { after, before, describe, it } from 'node:test'
+import { after, before, beforeEach, describe, it } from 'node:test'
 import { extractMetadata, extractMetadataToJsonFile } from '../exif-extract.mjs'
 import { createExifTool } from '../modules/exiftool-instance.mjs'
 import {
@@ -410,6 +410,175 @@ describe('exif-extract', () => {
     for (const name of ['empty.jpg', 'text.jpg', 'broken.jpg', 'loop']) {
       assert.match(warnings, new RegExp(`Skipped .*${name}: `))
     }
+  })
+
+  it('returns the same plain tags when prefixed tags are read too', async () => {
+    const dir = path.join(tmpRoot, 'same-plain')
+    const file = path.join(dir, 'photo.jpg')
+    fs.mkdirSync(dir)
+    fs.writeFileSync(file, TINY_JPEG)
+    const exifTool = createExifTool()
+    await exifTool.write(file, {
+      'XMP-photoshop:City': 'Glasgow',
+      'IPTC:City': 'Govan',
+      'EXIF:DateTimeOriginal': '2024:06:27 17:57:18',
+      'EXIF:OffsetTimeOriginal': '+01:00',
+      'EXIF:Orientation#': 6
+    })
+    const plain = await exifTool.read(file)
+    const both = await exifTool.readWithGroups(file, [
+      'XMP:City',
+      'IPTC:City',
+      'EXIF:DateTimeOriginal'
+    ])
+    await exifTool.end()
+
+    const { 'XMP:City': xmp, 'IPTC:City': iptc, ...others } = both
+    const { 'EXIF:DateTimeOriginal': date, ...rest } = others
+    assert.equal(xmp, 'Glasgow')
+    assert.equal(iptc, 'Govan')
+    assert.deepEqual(date, plain.DateTimeOriginal)
+    delete plain.FileAccessDate
+    delete rest.FileAccessDate
+    assert.deepEqual(rest, plain)
+  })
+
+  it('checks cachePath and maxProcs', () => {
+    const base = { rootDir: tmpRoot, srcDir: 'media' }
+    assert.throws(
+      () => validateOptions({ ...base, cachePath: true }),
+      /cachePath must be a string.*true/
+    )
+    for (const maxProcs of [0, 1.5, '4']) {
+      assert.throws(
+        () => validateOptions({ ...base, maxProcs }),
+        /maxProcs must be a whole number above 0/
+      )
+    }
+    assert.equal(createExifTool({ maxProcs: 2 }).options.maxProcs, 2)
+  })
+
+  describe('cache', () => {
+    const tagOptions = [
+      'Title',
+      'DateCreated',
+      { Credit: { val: 'Me', write: true } }
+    ]
+    let dir
+    let options
+
+    // Run, and list the files that were read instead of coming from the cache
+    const run = async (t, changes = {}) => {
+      const log = t.mock.method(console, 'log', () => {})
+      const results = await extractMetadata({ ...options, ...changes })
+      const read = log.mock.calls
+        .filter((call) => call.arguments[0] === 'Reading:')
+        .map((call) => path.basename(call.arguments[1]))
+        .sort()
+      log.mock.restore()
+      return { results, read }
+    }
+    const write = async (name, tags) => {
+      const file = path.join(dir, name)
+      const exifTool = createExifTool()
+      if (!fs.existsSync(file)) fs.writeFileSync(file, TINY_JPEG)
+      await exifTool.write(file, tags, { writeArgs: ['-overwrite_original'] })
+      await exifTool.end()
+    }
+
+    beforeEach(async () => {
+      dir = fs.mkdtempSync(path.join(tmpRoot, 'cache-'))
+      options = {
+        rootDir: dir,
+        srcDir: '.',
+        tagOptions,
+        cachePath: 'new/folder/cache.json'
+      }
+      await write('a.jpg', {
+        Title: 'One',
+        'XMP-photoshop:DateCreated': '2024:06:27 17:57:18+01:00'
+      })
+      await write('b.jpg', { Title: 'Two' })
+    })
+
+    it('only reads new and changed files', async (t) => {
+      const first = await run(t)
+      assert.deepEqual(first.read, ['a.jpg', 'b.jpg'])
+
+      const second = await run(t)
+      assert.deepEqual(second.read, [])
+      assert.deepEqual(second.results, first.results)
+      assert.equal(
+        second.results[0].DateCreated.constructor.name,
+        'ExifDateTime'
+      )
+
+      // The same length, with the old modified time put back, as some apps do
+      const file = path.join(dir, 'b.jpg')
+      const { atime, mtime } = fs.statSync(file)
+      await write('b.jpg', { Title: 'New' })
+      fs.utimesSync(file, atime, mtime)
+      await write('c.jpg', { Title: 'Three' })
+      fs.rmSync(path.join(dir, 'a.jpg'))
+
+      const third = await run(t)
+      assert.deepEqual(third.read, ['b.jpg', 'c.jpg'])
+      assert.deepEqual(
+        third.results.map((r) => r.Title),
+        ['New', 'Three']
+      )
+      const cache = fs.readFileSync(path.join(dir, options.cachePath), 'utf8')
+      assert.deepEqual(Object.keys(JSON.parse(cache).files).sort(), [
+        'b.jpg',
+        'c.jpg'
+      ])
+    })
+
+    it('starts again when the settings change, but not for fallback values', async (t) => {
+      await run(t)
+      const fallback = await run(t, {
+        tagOptions: ['Title', 'DateCreated', { Credit: 'You' }]
+      })
+      assert.deepEqual(fallback.read, [])
+      assert.equal(fallback.results[0].Credit, 'You')
+
+      const mwg = await run(t, { useMWG: true })
+      assert.equal(mwg.read.length, 2)
+      const tags = await run(t, { useMWG: true, tagOptions: ['Title'] })
+      assert.equal(tags.read.length, 2)
+    })
+
+    it('still logs missing tags for files from the cache', async () => {
+      for (const name of ['out-1', 'out-2']) {
+        const out = path.join(dir, name)
+        fs.mkdirSync(out)
+        await extractMetadataToJsonFile({ ...options, outputPath: `${out}/` })
+        assert.deepEqual(readMissingTags(out), {
+          'a.jpg': { Credit: 'Me' },
+          'b.jpg': { Credit: 'Me' }
+        })
+      }
+    })
+
+    it("never replaces a file that isn't a cache", async () => {
+      const file = path.join(dir, 'important.json')
+      for (const content of ['{"name":"important"}', 'not JSON', 'null']) {
+        fs.writeFileSync(file, content)
+        await assert.rejects(
+          extractMetadata({ ...options, cachePath: 'important.json' }),
+          /cachePath/
+        )
+        assert.equal(fs.readFileSync(file, 'utf8'), content)
+      }
+    })
+
+    it("still returns the results if the cache can't be saved", async (t) => {
+      const warn = t.mock.method(console, 'warn', () => {})
+      fs.writeFileSync(path.join(dir, 'file'), '')
+      const { results } = await run(t, { cachePath: 'file/cache.json' })
+      assert.equal(results.length, 2)
+      assert.match(warn.mock.calls[0].arguments[0], /The cache wasn't saved/)
+    })
   })
 
   describe('with a stand-in ExifTool', () => {

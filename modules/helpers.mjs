@@ -89,6 +89,8 @@ function resolveOutputFilePath(
  *   - tagOptions: An array of EXIF tags to extract.
  *   - validExtensions: An array of valid media extensions.
  *   - useMWG: Look for a tag's value under its related names too.
+ *   - cachePath: Relative or absolute path of a cache file.
+ *   - maxProcs: How many copies of ExifTool to run at once.
  * @param {{ requireOutputPath?: boolean }} [config] - Validation configuration.
  * @returns {import('./typedefs.mjs').Options} The validated options object.
  * @throws {Error} Throws an error if the options object is missing or not an object.
@@ -96,6 +98,8 @@ function resolveOutputFilePath(
  * @throws {Error} Throws an error if the tagOptions property is present but not an array.
  * @throws {Error} Throws an error if the validExtensions property is present but not an array.
  * @throws {Error} Throws an error if the useMWG property is present but not a boolean.
+ * @throws {Error} Throws an error if the cachePath property is present but not a string.
+ * @throws {Error} Throws an error if the maxProcs property is present but not a whole number above 0.
  */
 function validateOptions(opts, { requireOutputPath = false } = {}) {
   if (!isObject(opts)) {
@@ -168,6 +172,19 @@ function validateOptions(opts, { requireOutputPath = false } = {}) {
   if (opts.useMWG !== undefined && typeof opts.useMWG !== 'boolean') {
     throw new Error(
       `useMWG must be true or false. Received: ${JSON.stringify(opts.useMWG)}`
+    )
+  }
+  if (opts.cachePath !== undefined && typeof opts.cachePath !== 'string') {
+    throw new Error(
+      `cachePath must be a string. Received: ${JSON.stringify(opts.cachePath)}`
+    )
+  }
+  if (
+    opts.maxProcs !== undefined &&
+    !(Number.isInteger(opts.maxProcs) && opts.maxProcs > 0)
+  ) {
+    throw new Error(
+      `maxProcs must be a whole number above 0. Received: ${JSON.stringify(opts.maxProcs)}`
     )
   }
 

@@ -24,6 +24,8 @@
  * @property {Array<TagOps>} [tagOptions] - An array of EXIF tags to extract.
  * @property {Array<string>} [validExtensions] - An array of valid media extensions.
  * @property {boolean} [useMWG] - Look for a tag's value under its related names too (defaults to false).
+ * @property {string} [cachePath] - Relative (to rootDir) or absolute path of a cache file, so that only new and changed files are read (defaults to no cache).
+ * @property {number} [maxProcs] - How many copies of ExifTool to run at once (defaults to a quarter of your processor's cores).
  */
 
 /**
@@ -40,7 +42,8 @@
 /**
  * What belongs to a single run. Runs can overlap, so none of this is shared between them.
  * @typedef {object} Run
- * @property {import('exiftool-vendored').ExifTool} exifTool - The run's own ExifTool instance.
+ * @property {import('./exiftool-instance.mjs').GroupedExifTool} exifTool - The run's own ExifTool instance.
+ * @property {import('./cache.mjs').Cache} [cache] - The run's cache, if it has one.
  * @property {MissingTags} missingTags - Missing tags found so far.
  */
 

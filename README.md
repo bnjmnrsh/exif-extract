@@ -22,6 +22,7 @@
     - [Sample Implementation](#sample-implementation)
     - [Using the output in Astro](#using-the-output-in-astro)
     - [Parallelism](#parallelism)
+    - [Only reading new and changed files](#only-reading-new-and-changed-files)
     - [Types](#types)
   - [TAGS/KEYS](#tagskeys)
     - [EXIF keys populated by Adobe Bridge](#exif-keys-populated-by-adobe-bridge)
@@ -41,7 +42,7 @@
 ## INSTALLATION
 
 ```bash
-    npm i -D bnjmnrsh/exif-extract#v0.3.0
+    npm i -D bnjmnrsh/exif-extract#v0.4.0
 ```
 
 We recommend pegging your install to a tag, as this will ensure any changes will not affect your output. Requires Node.js `>=22` (per `exiftool-vendored`).
@@ -60,15 +61,17 @@ Both methods accept the same base settings object, with `extractMetadataToJsonFi
 
 `exif-extract` accepts an object of options.
 
-| Option key                                                      | Notes                                                                                                                                                                   |
-| --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `opt.rootDir<String>`                                           | The full path to the root of your project. It is used to resolve relative paths and compute relative `SourceFile`/`Directory` paths in the output.                      |
-| `opt.srcDir<String>`                                            | A relative path from `rootDir` (or an absolute path) to the source media files' directory (e.g. `../src/media-archive`).                                                |
-| `opt.validExtensions<Array.<String>>`                           | An array of file extensions to include (defaults to `['.jpg', '.jpeg']`). May be [any supported file type](https://exiftool.org/#supported).                            |
-| `opt.tagOptions<Array.<String\|Object>>`                        | An array of EXIF tags to extract from the media files. If an empty array is provided (default), all available metadata will be extracted.                               |
-| `opt.outputPath<String>` ( `extractMetadataToJsonFile()` only ) | Relative (to `rootDir`) or absolute path to the output JSON file (e.g. `../src/content/media-archive.json`) or output directory (e.g. `../src/content/media-archive/`). |
-| `opt.fileName<String>` ( `extractMetadataToJsonFile()` only )   | Optional output JSON filename used when `outputPath` is a directory (defaults to `'metadata.json'`).                                                                    |
-| `opt.useMWG<Boolean>`                                           | Look for a tag's value under its related names too, e.g. `Artist` when you ask for `Creator` (defaults to `false`). See [Related tags](#related-tags-mwg).              |
+| Option key                                                      | Notes                                                                                                                                                                                                        |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `opt.rootDir<String>`                                           | The full path to the root of your project. It is used to resolve relative paths and compute relative `SourceFile`/`Directory` paths in the output.                                                           |
+| `opt.srcDir<String>`                                            | A relative path from `rootDir` (or an absolute path) to the source media files' directory (e.g. `../src/media-archive`).                                                                                     |
+| `opt.validExtensions<Array.<String>>`                           | An array of file extensions to include (defaults to `['.jpg', '.jpeg']`). May be [any supported file type](https://exiftool.org/#supported).                                                                 |
+| `opt.tagOptions<Array.<String\|Object>>`                        | An array of EXIF tags to extract from the media files. If an empty array is provided (default), all available metadata will be extracted.                                                                    |
+| `opt.outputPath<String>` ( `extractMetadataToJsonFile()` only ) | Relative (to `rootDir`) or absolute path to the output JSON file (e.g. `../src/content/media-archive.json`) or output directory (e.g. `../src/content/media-archive/`).                                      |
+| `opt.fileName<String>` ( `extractMetadataToJsonFile()` only )   | Optional output JSON filename used when `outputPath` is a directory (defaults to `'metadata.json'`).                                                                                                         |
+| `opt.useMWG<Boolean>`                                           | Look for a tag's value under its related names too, e.g. `Artist` when you ask for `Creator` (defaults to `false`). See [Related tags](#related-tags-mwg).                                                   |
+| `opt.cachePath<String>`                                         | Relative (to `rootDir`) or absolute path to a cache file, so that only new and changed files are read (defaults to no cache). See [Only reading new and changed files](#only-reading-new-and-changed-files). |
+| `opt.maxProcs<Number>`                                          | How many copies of `exiftool` to run at once (defaults to a quarter of your processor's cores). See [Parallelism](#parallelism).                                                                             |
 
 ### FALLBACK VALUES
 
@@ -237,11 +240,36 @@ Tags that a file doesn't have are left out of the output, so make them `.optiona
 
 ### Parallelism
 
-Each call to `exif-extract` starts its own `exiftool-vendored` instance, so you can safely run several at once, for example one for each Astro collection. Within a call, multiple files are processed at the same time, throttled by the default settings of `exiftool-vendored`. `exif-extract` does not currently offer a direct way to change these settings.
+Each call to `exif-extract` starts its own `exiftool-vendored` instance, so you can safely run several at once, for example one for each Astro collection. Within a call, multiple files are processed at the same time, using as many copies of `exiftool` as a quarter of your processor's cores.
+
+If you have a lot of files, you may be able to speed things up by setting `maxProcs` to a higher number. Each copy uses more memory, and the gains soon level off, so try a few values. If you're running several extractions at once, or your build server is small, a lower number may work better.
 
 If some files can't be read, they're logged and left out of the results. This includes empty files, links to missing files, and text files with a media extension, such as Git LFS placeholders. If none of them can be read, `exif-extract` throws, and any existing JSON file is left as it was.
 
 See [exiftool-vendored Performance](https://github.com/photostructure/exiftool-vendored.js?tab=readme-ov-file#performance) for details.
+
+### Only reading new and changed files
+
+Reading hundreds of files can take several seconds. If you run `exif-extract` each time your site builds, set `cachePath` to remember what it read last time:
+
+```javascript
+extractMetadataToJsonFile({
+  rootDir,
+  srcDir,
+  outputPath,
+  tagOptions: ['Title', 'Creator'],
+  cachePath: 'node_modules/.cache/exif-extract/media.json'
+})
+```
+
+The first run reads every file and creates the cache. After that, only new and changed files are read, and deleted files are dropped. The output is the same as without a cache.
+
+- **Use a different cache file for each collection**, or they'll replace each other's.
+- **Don't commit the cache.** It can contain any tag you've asked for, and is of no use on another computer.
+- **Everything is read again** if you ask for different tags, change `useMWG`, or update `exif-extract`. You can change fallback values without this happening.
+- **Build servers** that start from a fresh copy of your project each time will read every file, as they'll all look new.
+
+To start again, delete the cache file. `exif-extract` won't replace an existing file that isn't one of its caches.
 
 ### Types
 
@@ -281,7 +309,7 @@ To use an object as a fallback value in TypeScript, put it in `val`, e.g. `{ Cre
 This table documents the EXIF keys populated by Adobe Bridge's 'IPTC CORE' metadata fields as extracted using `exiftool-vendored`.
 EXIF tag names are [PascalCased](https://photostructure.github.io/exiftool-vendored.js/index.html#md:tags), while compound or prefixed tags must be set in quotes e.g. `'XMP-xmpRights:Marked'`.
 
-Use a prefix when the same tag exists in more than one group and you want a particular one, e.g. `'IPTC:City'` or `'XMP:City'`. The output uses the name exactly as you wrote it. Each file is read a second time if you ask for any prefixed tags.
+Use a prefix when the same tag exists in more than one group and you want a particular one, e.g. `'IPTC:City'` or `'XMP:City'`. The output uses the name exactly as you wrote it.
 
 | ADOBE BRIDGE FIELD                   | EXIFTOOL KEYS (JPEG)                                                     | ASYMMETRICAL TAGS / RESULTS              |
 | ------------------------------------ | ------------------------------------------------------------------------ | ---------------------------------------- |
