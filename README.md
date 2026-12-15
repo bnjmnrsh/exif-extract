@@ -181,7 +181,7 @@ const tagOptions = [
   'Description',
   { AltTextAccessibility: 'An image of an engineer reading documentation.' }, // Object syntax, with a fallback value
   {
-    CopyrightNotice: { val: '© All rights reserved.', write: true } // Object syntax, also logged if it's missing
+    Rights: { val: '© All rights reserved.', write: true } // Object syntax, also logged if it's missing
   },
   'CreatorContactInfo'
 ]
@@ -325,44 +325,46 @@ EXIF tag names are [PascalCased](https://photostructure.github.io/exiftool-vendo
 
 Use a prefix when the same tag exists in more than one group and you want a particular one, e.g. `'IPTC:City'` or `'XMP:City'`. The output uses the name exactly as you wrote it.
 
-| ADOBE BRIDGE FIELD                   | EXIFTOOL KEYS (JPEG)                                                     | ASYMMETRICAL TAGS / RESULTS              |
-| ------------------------------------ | ------------------------------------------------------------------------ | ---------------------------------------- |
-| Creator                              | `Creator<Array>`                                                         | `Artist<String>`, `By-line<String>`      |
-| Creator: Job Title                   | `AuthorsPosition<String>`, `By-lineTitle<String>`                        | n/a                                      |
-| Creator: Address                     | `CreatorAddress<String>`                                                 | `CreatorContactInfo.CiAdrExtadr<String>` |
-| Creator: City                        | `CreatorCity<String>`                                                    | `CreatorContactInfo.CiAdrCity<String>`   |
-| Creator: State/Province              | `CreatorRegion<String>`                                                  | `CreatorContactInfo.CiAdrRegion<String>` |
-| Creator: Postal Code                 | `CreatorPostalCode<String>`                                              | `CreatorContactInfo.CiAdrPcode<String>`  |
-| Creator: Country                     | `CreatorCountry<String>`                                                 | `CreatorContactInfo.CiAdrCtry<String>`   |
-| Creator: Phone(s)                    | `CreatorWorkTelephone<String>`                                           | `CreatorContactInfo.CiTelWork<String>`   |
-| Creator: Email(s)                    | `CreatorWorkEmail<String>`                                               | `CreatorContactInfo.CiEmailWork<String>` |
-| Creator: Website(s)                  | `CreatorWorkURL<String>`                                                 | `CreatorContactInfo.CiUrlWork<String>`   |
-| Headline                             | `Headline<String>`                                                       | n/a                                      |
-| Description                          | `Description<String>`, `Caption-Abstract<String>`                        | n/a                                      |
-| Alt Text (accessibility)             | `AltTextAccessibility<String>`                                           | n/a                                      |
-| Extended Description (accessibility) | `ExtDescrAccessibility<String>`                                          | n/a                                      |
-| Keywords †                           | `Subject<Array>`                                                         | `Keywords<String>`                       |
-| IPTC Subject Code                    | `SubjectCode<String>`                                                    | n/a                                      |
-| Description Writer                   | `CaptionWriter<String>`                                                  | n/a                                      |
-| Date Created                         | `DateCreated<String><Object>`                                            | n/a                                      |
-| Intellectual Genre                   | `IntellectualGenre<String>`                                              | n/a                                      |
-| IPTC Scene Code                      | `Scene<String>`                                                          | n/a                                      |
-| City                                 | `City<String>`                                                           | n/a                                      |
-| State/Province                       | `State<String>`, `Province-State<String>`                                | n/a                                      |
-| Country                              | `Country<String>`, `Country-PrimaryLocationName<String>`                 | n/a                                      |
-| ISO COUNTRY CODE                     | `CountryCode<String>`, `Country-PrimaryLocationCode<String>`             | n/a                                      |
-| Title                                | `ObjectName<String>`                                                     | n/a                                      |
-| Job Identifier                       | `TransmissionReference<String>`, `OriginalTransmissionReference<String>` | n/a                                      |
-| Instructions                         | `Instructions<String>`, `SpecialInstructions<String>`                    | n/a                                      |
-| Credit Line                          | `Credit<String>`                                                         | n/a                                      |
-| Source                               | `Source<String>`                                                         | n/a                                      |
-| Copyright Notice                     | `CopyrightNotice<String>`, `Rights<String>`, `Copyright<String>`         | n/a                                      |
-| Copyright Status ††                  | `XMP-xmpRights:Marked<String('true'\|'false')\|Number(1\|0) \| null>`    | `CopyrightFlag<Boolean\|null>`           |
-| Rights Usage Terms                   | `UsageTerms<String>`, `'xmp:usageterms'<String>`                         | n/a                                      |
+The first column of keys works for all three file types, so use those if you have a mix. The table was checked with files saved by Adobe Bridge 2027.
 
-† The `Keywords` key is unavailable on MP3 and presumably MPG-1 / MPG-2; use `Subject` instead (or both) for greater portability.
+| ADOBE BRIDGE FIELD                   | JPEG, MP3 AND MP4                     | JPEG ONLY                                              | ALSO AVAILABLE AS                        |
+| ------------------------------------ | ------------------------------------- | ------------------------------------------------------ | ---------------------------------------- |
+| Creator                              | `Creator<Array>`                      | `Artist<String>`, `By-line<String>`                    | n/a                                      |
+| Creator: Job Title                   | `AuthorsPosition<String>`             | `By-lineTitle<String>`                                 | n/a                                      |
+| Creator: Address                     | `CreatorAddress<String>`              | n/a                                                    | `CreatorContactInfo.CiAdrExtadr<String>` |
+| Creator: City                        | `CreatorCity<String>`                 | n/a                                                    | `CreatorContactInfo.CiAdrCity<String>`   |
+| Creator: State/Province              | `CreatorRegion<String>`               | n/a                                                    | `CreatorContactInfo.CiAdrRegion<String>` |
+| Creator: Postal Code                 | `CreatorPostalCode<String>`           | n/a                                                    | `CreatorContactInfo.CiAdrPcode<String>`  |
+| Creator: Country                     | `CreatorCountry<String>`              | n/a                                                    | `CreatorContactInfo.CiAdrCtry<String>`   |
+| Creator: Phone(s)                    | `CreatorWorkTelephone<String>`        | n/a                                                    | `CreatorContactInfo.CiTelWork<String>`   |
+| Creator: Email(s)                    | `CreatorWorkEmail<String>`            | n/a                                                    | `CreatorContactInfo.CiEmailWork<String>` |
+| Creator: Website(s)                  | `CreatorWorkURL<String>`              | n/a                                                    | `CreatorContactInfo.CiUrlWork<String>`   |
+| Headline                             | `Headline<String>`                    | n/a                                                    | n/a                                      |
+| Description                          | `Description<String>`                 | `Caption-Abstract<String>`, `ImageDescription<String>` | n/a                                      |
+| Alt Text (accessibility)             | `AltTextAccessibility<String>`        | n/a                                                    | n/a                                      |
+| Extended Description (accessibility) | `ExtDescrAccessibility<String>`       | n/a                                                    | n/a                                      |
+| Keywords †                           | `Subject<Array>`                      | `Keywords<Array\|String>`                              | n/a                                      |
+| IPTC Subject Code                    | `SubjectCode<Array>`                  | `SubjectReference<String>`                             | n/a                                      |
+| Description Writer                   | `CaptionWriter<String>`               | `Writer-Editor<String>`                                | n/a                                      |
+| Date Created                         | `DateCreated<Object>`                 | n/a                                                    | n/a                                      |
+| Intellectual Genre                   | `IntellectualGenre<String>`           | n/a                                                    | n/a                                      |
+| IPTC Scene Code                      | `Scene<Array>`                        | n/a                                                    | n/a                                      |
+| City                                 | `City<String>`                        | n/a                                                    | n/a                                      |
+| State/Province                       | `State<String>`                       | `Province-State<String>`                               | n/a                                      |
+| Country                              | `Country<String>`                     | `Country-PrimaryLocationName<String>`                  | n/a                                      |
+| ISO COUNTRY CODE                     | `CountryCode<String>`                 | `Country-PrimaryLocationCode<String>`                  | n/a                                      |
+| Title                                | `Title<String>`                       | `ObjectName<String>`                                   | n/a                                      |
+| Job Identifier                       | `TransmissionReference<String>`       | `OriginalTransmissionReference<String>`                | n/a                                      |
+| Instructions                         | `Instructions<String>`                | `SpecialInstructions<String>`                          | n/a                                      |
+| Credit Line                          | `Credit<String>`                      | n/a                                                    | n/a                                      |
+| Source                               | `Source<String>`                      | n/a                                                    | n/a                                      |
+| Copyright Notice                     | `Rights<String>`, `Copyright<String>` | `CopyrightNotice<String>`                              | n/a                                      |
+| Copyright Status ††                  | `Marked<Boolean>`                     | `CopyrightFlag<Boolean>`                               | `'XMP-xmpRights:Marked'`                 |
+| Rights Usage Terms                   | `UsageTerms<String>`                  | n/a                                                    | `'xmp:usageterms'`                       |
 
-†† Adobe Bridge reliably updates its 'Copyright Status' field via the `XMP-xmpRights:Marked` tag, but a raw read from a file will reveal the value is assigned to `CopyrightFlag` instead. However, direct writes to `CopyrightFlag` will not be read by Bridge, and I am unsure if this is an implementation bug in Bridge. Updating subject adjacent tags like `CopyrightStatus` and `XMP: copyright status` do not affect the 'Copyright Status' field.
+† The `Keywords` key is unavailable on MP3 and MP4; use `Subject` instead (or both) for greater portability. `Subject` is always an array, but `Keywords` is a string if there's only one.
+
+†† Adobe Bridge reliably updates its 'Copyright Status' field via the `XMP-xmpRights:Marked` tag, so use `Marked` to read it. On JPEGs, Bridge also sets `CopyrightFlag`. On MP3s, `CopyrightFlag` is an unrelated setting in the audio itself, and can be `false` for a file that's marked as copyrighted. Direct writes to `CopyrightFlag` will not be read by Bridge, and I am unsure if this is an implementation bug in Bridge. Updating subject adjacent tags like `CopyrightStatus` and `XMP: copyright status` do not affect the 'Copyright Status' field.
 `XMP-xmpRights:Marked` accepts numerical 1 or 0 and String values of 'true' or 'false', but `exiftool-vendored` will throw if passed a boolean value of `true` or `false`.
 
 ### Asymmetrical Tags & Writing to Files
@@ -373,7 +375,7 @@ Sometimes, when writing values back to a file, the tags you provide to the `tagO
 
 Some tags are unevenly represented across media types. In fact, of the thousands of tags in the `exiftool-vendored` corpus, only a handful are commonly used. To increase compatibility and portability across tools and media, apps like Adobe Bridge and `exiftool` may write tag data to a range of additional or substitute tags commonly used for similar purposes. This can create a condition where the tag you pass in might not be returned by `exif-extract`, even though it may have been written to the file via an analogous tag.
 
-MP3 files, for example, do not have a `Keywords` tag but do have a `Subject` tag. So, for portability, Adobe Bridge will write data in its Keywords field to both `Subject` and `Keywords` EXIF tags on JPEG files, though on MP3s, only the `Subject` appears. So if your script only passes `Keywords` into the `tagOptions` filter, the value will be missing for MP3s. To get around this, if you have a mix of media types, you should favour `Subject` over `Keywords` (or use both).
+MP3 and MP4 files, for example, do not have a `Keywords` tag but do have a `Subject` tag. So, for portability, Adobe Bridge will write data in its Keywords field to both `Subject` and `Keywords` EXIF tags on JPEG files, though on MP3s and MP4s, only the `Subject` appears. So if your script only passes `Keywords` into the `tagOptions` filter, the value will be missing for MP3s and MP4s. To get around this, if you have a mix of media types, you should favour `Subject` over `Keywords` (or use both).
 
 #### Object Groups & 'Flattened' Tags
 
