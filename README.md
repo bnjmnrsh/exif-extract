@@ -6,7 +6,7 @@
 
 `exif-extract` was created to generate JSON endpoints for [Astro Data Collections](https://docs.astro.build/en/guides/content-collections/) from a directory of media files annotated using Adobe Bridge. While the documentation and examples here are primarily concerned with key-field mappings between Adobe Bridge's 'IPTC CORE' metadata fields and `exiftool` tags, `exif-extract` is agnostic of both Astro and Adobe Bridge and is compatible with any EXIF key supported by `exiftool-vendored`.
 
-Feature requests and bugs reports welcome.
+Feature requests and bug reports welcome.
 
 ## INDEX
 
