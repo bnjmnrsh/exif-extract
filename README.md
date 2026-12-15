@@ -1,12 +1,12 @@
 # EXIF EXTRACT
 
-**THIS PROJECT IS IN BETA:** _Expect changes in API, incomplete documentation, and bugs. PRs and reports welcome._
-
 `exif-extract` is a thin wrapper for [`exiftool-vendored`](https://photostructure.github.io/exiftool-vendored.js/index.html), which in turn is a Node.js wrapper for the excellent CLI application [`exiftool`](https://exiftool.org).
 
 `exif-extract` is designed to iterate over the content of a directory tree searching for targeted media types and returns a filtered set of EXIF metadata either as a JavaScript object or written to the filesystem as JSON. `exif-extract` provides a simple API and basic configuration options, including the ability to return default values for empty/missing EXIF tags.
 
 `exif-extract` was created to generate JSON endpoints for [Astro Data Collections](https://docs.astro.build/en/guides/content-collections/) from a directory of media files annotated using Adobe Bridge. While the documentation and examples here are primarily concerned with key-field mappings between Adobe Bridge's 'IPTC CORE' metadata fields and `exiftool` tags, `exif-extract` is agnostic of both Astro and Adobe Bridge and is compatible with any EXIF key supported by `exiftool-vendored`.
+
+Feature requests and bug reports welcome.
 
 ## INDEX
 
