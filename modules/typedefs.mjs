@@ -3,6 +3,8 @@
  *      - A string, the EXIF key name. This will simply include the tag value in the output, if it has been populated on the media file.
  *      - An object with the key and fallback value. In this case, if the tag is not populated on the media file, the fallback value will be used.
  *      - The value may also optionally be an object with `val` and an optional `write` boolean (defaults to false).
+ *      - An object may hold several tags.
+ *      - A tag may have a group prefix, such as 'XMP-xmpRights:Marked'.
  * @typedef {string | Record<string, unknown | { val: unknown, write?: boolean }>} TagOps
  */
 
